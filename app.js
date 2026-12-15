@@ -5,7 +5,7 @@ const paths={book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',star:'M12 
 const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`,logo=`<strong><i>+</i>医题本</strong>`
 async function unlock(password){
  try{
- const res=await fetch('bank.bin');if(!res.ok)throw Error();const bytes=new Uint8Array(await res.arrayBuffer()),cryptoAPI=crypto.subtle
+ const res=await fetch('bank.bin?v=2');if(!res.ok)throw Error();const bytes=new Uint8Array(await res.arrayBuffer()),cryptoAPI=crypto.subtle
  let raw=store.medKey?Uint8Array.from(JSON.parse(store.medKey)):null
  if(password){const base=await cryptoAPI.importKey('raw',new TextEncoder().encode(password.trim()),'PBKDF2',false,['deriveBits']);raw=new Uint8Array(await cryptoAPI.deriveBits({name:'PBKDF2',salt:bytes.slice(0,16),iterations:600000,hash:'SHA-256'},base,256))}
  if(!raw)return lock()
@@ -22,9 +22,9 @@ function home(next='home',sub=s){page=next;s=p.s=sub;r=p.runs[s];save();const a=
  const list=a.filter(q=>page==='wrong'?p.marks[q.id]===false:p.stars[q.id]),history=p.history.filter(x=>x.s===s)
  box.innerHTML=`<h2>${{wrong:'错题本',star:'我的收藏',time:'练习记录'}[page]}</h2>`+(page==='time'?`<p>记录仅保存在当前浏览器</p>`+history.map(x=>`<article>${esc(x.title)} · ${x.date}<p>答对 ${x.good} / ${x.total} 题</p></article>`).join(''):(list.length?btn(`随机重练 ${list.length} 题`,`start(pool,true,'复习')`,'primary'):'')+list.map((q,i)=>btn(`<span>${esc(q.b.slice(0,60))}<small>${q.c} · ${q.t}</small></span>${icon('right')}`,`start([pool[${i}]],false,'复习')`,'row')).join(''))+((page==='time'?history:list).length?'':'<article>本科目暂无记录</article>');pool=list;return}
  box.innerHTML=`<div class="hero"><div><h1>${names[s]}</h1><p>已练 ${num} / ${a.length} 题　 ·　正确率 ${num?Math.round(100*right/num)+'%':'—'}</p><progress value="${num}" max="${a.length}"></progress>${btn(r?'继续'+r.title+' · '+(r.i+1)+'/'+r.ids.length:icon('shuffle')+'随机练 10 题',r?'quiz()':"start(only().filter(q=>q.src!=='补充解析'),true,'随机练习',10)",'primary')}</div><img src="art.svg" alt=""></div><div class="modes">${modes.map((m,i)=>btn(icon(['book','target','exam'][i])+m,`mode=modes[${i}];home()`,mode===m?'active':'')).join('')}</div><div id="options"></div>`
- const el=document.querySelector('#options'),field=mode===modes[0]?'c':'t';groups=unique(a.map(q=>q[field])).map(name=>a.filter(q=>q[field]===name))
+ const el=document.querySelector('#options'),field=mode===modes[0]?'c':'t';const groupName=q=>field==='c'&&s===2?q.c.split('章')[0]+'章':q[field];groups=unique(a.map(groupName)).map(name=>a.filter(q=>groupName(q)===name))
  if(mode===modes[2])return examConfig(el)
- el.innerHTML=`<div class="line"><h2>${field==='c'?'全部章节':'选择题型'} <small>${groups.length}</small></h2>${btn(icon('shuffle')+'随机练习',"start(only().filter(q=>q.src!=='补充解析'),true,'随机练习',10)",'link')}</div><div class="rows">${groups.map((g,i)=>btn(`<i>${String(i+1).padStart(2,'0')}</i><span>${g[0][field]}</span><small>${done(g)} / ${g.length} 题</small>${icon('right')}`,`start(groups[${i}],${field==='t'},mode)`,'row')).join('')}</div>`
+ el.innerHTML=`<div class="line"><h2>${field==='c'?'全部章节':'选择题型'} <small>${groups.length}</small></h2>${btn(icon('shuffle')+'随机练习',"start(only().filter(q=>q.src!=='补充解析'),true,'随机练习',10)",'link')}</div><div class="rows">${groups.map((g,i)=>(field==='c'&&s===1&&(i===0||i===13)?`<p style="padding:12px 24px;margin:0;background:#eef5f4">${i?'作业':'随堂练习'}</p>`:'')+btn(`<i>${String(field==='c'&&s===2&&i>=7?i+2:i+1).padStart(2,'0')}</i><span>${groupName(g[0])}</span><small>${done(g)} / ${g.length} 题</small>${icon('right')}`,`start(groups[${i}],${field==='t'},mode)`,'row')).join('')}</div>`
 }
 function examConfig(el){groups=groups.map(g=>g.filter(q=>q.src!=='补充解析'));el.innerHTML=`<article><h2>自选题量</h2><p>每类随机抽取，填 0 跳过该题型。交卷后查看答案。</p>${groups.map((g,i)=>`<label class="line">${g[0].t} · ${g.length} 题<input type="number" inputmode="numeric" min="0" max="${g.length}" value="${i?0:Math.min(10,g.length)}" oninput="countExam()"></label>`).join('')}<button class="primary" id="go" onclick="makeExam()"></button></article>`;countExam()}
 const inputs=()=>[...document.querySelectorAll('input[type=number]')]
