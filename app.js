@@ -5,7 +5,7 @@ const paths={book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',star:'M12 
 const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`,logo=`<strong><i>+</i>医题本</strong>`
 async function unlock(password){
  try{
- const res=await fetch('bank.bin?v=3');if(!res.ok)throw Error();const bytes=new Uint8Array(await res.arrayBuffer()),cryptoAPI=crypto.subtle
+ const res=await fetch('bank.bin?v=5');if(!res.ok)throw Error();const bytes=new Uint8Array(await res.arrayBuffer()),cryptoAPI=crypto.subtle
  let raw=store.medKey?Uint8Array.from(JSON.parse(store.medKey)):null
  if(password){const base=await cryptoAPI.importKey('raw',new TextEncoder().encode(password.trim()),'PBKDF2',false,['deriveBits']);raw=new Uint8Array(await cryptoAPI.deriveBits({name:'PBKDF2',salt:bytes.slice(0,16),iterations:600000,hash:'SHA-256'},base,256))}
  if(!raw)return lock()
