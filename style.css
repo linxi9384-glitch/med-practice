@@ -6,3 +6,11 @@ dialog{border:none;border-radius:20px;padding:24px;width:min(92%,450px);color:in
 .auto{display:flex;align-items:center;gap:10px;font-size:14px;margin-top:12px}.auto input{width:20px;accent-color:var(--green)}.seq .active{flex:none;font-size:14px}.seq small{text-align:right}.quiz details button{margin:3px}
 .builtin{background:#f2f7fc;padding:0 16px;color:#243e59;line-height:1.85;border-color:#dae7f0}.builtin summary{padding:12px 0;color:#24557a;font-weight:600}.builtin div{padding-bottom:16px}.builtin+#ai .line{margin:0}.builtin+#ai button{margin:0;padding:6px 0}
 .account-label{display:block;text-align:left;font-weight:600}.sync-bar{display:flex;justify-content:flex-end}.sync-status{margin-block:7px 0;color:#48636a;font-size:13px;min-height:44px;padding:4px 10px;border:1px solid var(--edge);background:#fff}.sync-bar+.subjects{margin-top:6px}
+
+/* Keep scroll and pinch available while suppressing double-tap zoom on iPad. */
+:root, button, summary, a, label, input, select, textarea {
+  touch-action: manipulation;
+}
+input, select, textarea {
+  font-size: max(16px, 1em);
+}

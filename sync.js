@@ -2,6 +2,7 @@ const syncGroups = ['marks', 'stars', 'runs', 'seq', 'study'];
 const syncEncoder = new TextEncoder();
 const syncDecoder = new TextDecoder();
 let syncDb, syncState, syncAuth, syncKey, syncTimer, syncJob, syncRetry = 3000;
+let activeSyncEndpoint;
 let syncStatus = '正在连接同步服务';
 
 function syncStorage() {
@@ -84,10 +85,14 @@ function applySyncProgress() {
     else if (syncGroups.includes(group)) next[group][key] = value;
   }
   next.history.sort((a, b) => (b.timestamp || Date.parse(b.date) || 0) - (a.timestamp || Date.parse(a.date) || 0));
+  const previous = syncState.observed;
   Object.assign(p, next);
-  store.medProgress = JSON.stringify(p);
   syncState.observed = progressRecords();
+  const changed = [...new Set([...Object.keys(previous), ...Object.keys(syncState.observed)])]
+    .some(name => previous[name] !== syncState.observed[name]);
+  if (changed) store.medProgress = JSON.stringify(p);
   persistSync();
+  return changed;
 }
 
 function loadSyncedExplanations() {
@@ -115,10 +120,11 @@ async function openProgressSync(raw) {
     syncState = await syncLocal('get') || {records: {}, pending: {}, observed: {}, version: 0, enrolled: false};
     loadSyncedExplanations();
     captureProgress();
-    if (!syncEndpoint) return setSyncStatus('仅保存在本机 · 云同步待开通');
+    if (!syncEndpoints.length) return setSyncStatus('仅保存在本机 · 云同步待开通');
     const refresh = () => {if (!document.hidden) scheduleSync(0);};
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('online', refresh);
+    window.addEventListener('pageshow', refresh);
     window.addEventListener('focus', refresh);
     setInterval(refresh, 25000);
     scheduleSync(0);
@@ -128,23 +134,52 @@ async function openProgressSync(raw) {
 }
 
 function scheduleSync(delay = 750) {
-  if (!syncEndpoint || !syncState) return;
+  if (!syncEndpoints.length || !syncState) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
-    if (!syncJob) syncJob = syncNow().finally(() => {syncJob = null;});
+    if (syncJob) {
+      scheduleSync();
+      return;
+    }
+    syncJob = syncNow().finally(() => {syncJob = null;});
   }, delay);
 }
 
+class SyncHttpError extends Error {
+  constructor(status) {
+    super(`同步服务 ${status}`);
+    this.status = status;
+  }
+}
+
 async function requestSync(method, suffix = '', rows) {
-  const response = await fetch(`${syncEndpoint}/state${suffix}`, {
-    method,
-    headers: {Authorization: `Bearer ${syncAuth}`, 'Content-Type': 'application/json'},
-    body: rows ? JSON.stringify(rows) : undefined,
-    signal: AbortSignal.timeout(12000),
-    cache: 'no-store',
-  });
-  if (!response.ok) throw new Error(`同步服务 ${response.status}`);
-  return response.json();
+  const endpoints = activeSyncEndpoint
+    ? [activeSyncEndpoint, ...syncEndpoints.filter(endpoint => endpoint !== activeSyncEndpoint)]
+    : syncEndpoints;
+  const headers = {Authorization: `Bearer ${syncAuth}`};
+  const body = rows ? JSON.stringify(rows) : undefined;
+  if (body) headers['Content-Type'] = 'application/json';
+  let failure;
+  for (const endpoint of endpoints) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6500);
+    try {
+      const response = await fetch(`${endpoint}/state${suffix}`, {
+        method, headers, body, signal: controller.signal, cache: 'no-store',
+        credentials: 'omit', redirect: 'error',
+      });
+      if (!response.ok) throw new SyncHttpError(response.status);
+      const data = await response.json();
+      activeSyncEndpoint = endpoint;
+      return data;
+    } catch (error) {
+      if (error.status === 400 || error.status === 413) throw error;
+      if (!failure || error instanceof SyncHttpError) failure = error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  throw failure;
 }
 
 async function sealRecord(name, text) {
@@ -169,6 +204,10 @@ async function readSyncPage() {
 }
 
 async function syncNow() {
+  if (!navigator.onLine) {
+    setSyncStatus('离线 · 进度已保存在本机');
+    return;
+  }
   setSyncStatus('正在同步');
   try {
     let more;
@@ -205,15 +244,22 @@ async function syncNow() {
       await persistSync();
     }
     loadSyncedExplanations();
-    if (document.querySelector('#content')) home(page, s);
+    if (document.querySelector('#content') && (page !== 'home' || mode !== modes[2]) && applySyncProgress()) home(page, s);
     await persistSync();
     syncRetry = 3000;
     setSyncStatus(Object.keys(syncState.pending).length ? '同步仍在进行' : '已同步');
     if (Object.keys(syncState.pending).length) scheduleSync();
-  } catch {
+  } catch (error) {
     loadSyncedExplanations();
     await persistSync();
-    setSyncStatus('网络或服务不可用 · 稍后重试');
+    if (error.status === 401) {
+      setSyncStatus('同步登录失败 · 进度仍在本机');
+    } else if (error.status === 400 || error.status === 413) {
+      setSyncStatus('有记录暂未上传 · 进度仍在本机');
+      return;
+    } else {
+      setSyncStatus(navigator.onLine ? '同步暂未连通 · 将重试' : '离线 · 进度已保存在本机');
+    }
     scheduleSync(syncRetry);
     syncRetry = Math.min(syncRetry * 2, 30000);
   }

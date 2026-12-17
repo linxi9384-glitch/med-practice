@@ -1,0 +1,13 @@
+# Copy this file to .wrangler/pages-deploy/wrangler.toml for Pages deployment.
+# Copy worker.mjs to .wrangler/pages-deploy/site/_worker.js before deploying.
+name = "med-practice-linxi9384-sync"
+pages_build_output_dir = "./site"
+compatibility_date = "2025-07-01"
+
+[vars]
+SITE_ORIGIN = "https://linxi9384-glitch.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "med-practice-sync"
+database_id = "6ac16b91-d497-4b27-92f2-ee2f3dec837f"
