@@ -27,6 +27,7 @@ async function relayCall(token,payload){
 }
 function reason(e){return ({401:'请检查 API Key',403:'请检查模型权限',402:'请检查余额',429:'请求受限，请稍后再试',400:'请检查模型是否支持此题的文本或图片',404:'请检查模型名称或接口'})[e]||'请求失败，请检查网络和模型后重试'}
 function settings(after){
+ if(s===4)return
  const d=document.createElement('dialog');document.body.append(d)
  d.innerHTML=`<h2>AI 解析设置</h2><p>通过 api.sudorelay.com 获取解析。仅主动请求实时 AI 深度解析时发送本题、配图和参考答案。密钥加密保存在当前浏览器。</p><label>API Key<input type="password" autocomplete="off" placeholder="${store.medModel?'已保存，留空沿用':'粘贴密钥'}"></label><label>模型<input list="models" value="${esc(store.medModel||'').replaceAll('"','&quot;')}" placeholder="获取列表或填写模型名"><datalist id="models"></datalist></label><button class="link">获取可用模型</button><p role="alert"></p><div class="line"><button>取消</button><button>清除密钥</button><button class="primary">保存</button></div>`
  const [pass,model]=d.querySelectorAll('input'),[load,cancel,clear,ok]=d.querySelectorAll('button'),msg=d.querySelector('[role=alert]')
@@ -50,11 +51,13 @@ function settings(after){
  };d.showModal()
 }
 function aiPanel(q){
+ if(q.s===4)return
  const panel=document.querySelector('#ai');if(!panel||current()!==q)return
  const id=q.id,answer=(r.study||r.submitted||r.show[id]||requested.get(r)===id)&&cache.get(id)
  panel.innerHTML=`<div class="line">${btn(busy.has(id)?'正在解析…':answer?'重新请求深度解析':cache.has(id)?'查看已有深度解析':'实时 AI 深度解析','explain(current())','link',busy.has(id)?'disabled':'')}${btn('AI 设置','settings()','link')}</div><small>${esc(failures.get(id)||'内置解析免费，实时请求会使用你的 API 额度')}</small><div class="explanation">${esc(answer||'')}</div>`
 }
 async function explain(q){
+ if(q.s===4)return
  const id=q.id;if(busy.has(id))return
  if(cache.has(id)&&!(r.study||r.submitted||r.show[id]||requested.get(r)===id)){requested.set(r,id);aiPanel(q);return}
  if(!store.medModel)return settings(()=>explain(q))

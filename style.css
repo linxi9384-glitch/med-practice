@@ -14,3 +14,33 @@ dialog{border:none;border-radius:20px;padding:24px;width:min(92%,450px);color:in
 input, select, textarea {
   font-size: max(16px, 1em);
 }
+.subjects { flex-wrap:wrap }
+.subjects button { flex:1 1 auto; white-space:nowrap }
+.chapter-heading { padding:12px 24px; margin:0; background:#eef5f4 }
+.type-row { display:flex; align-items:center; gap:12px; padding:14px 24px }
+.type-row + .type-row { border-top:1px solid var(--edge) }
+.type-row span { flex:1; font-weight:600 }
+.type-row small { display:block; margin-top:3px }
+.type-practice { border:1px solid var(--edge); color:var(--green) }
+.type-row .active { width:156px; white-space:nowrap }
+@media(max-width:820px){
+  .subjects button,.subjects .active { padding-inline:6px }
+}
+@media(max-width:580px){
+  .subjects { display:grid; grid-template-columns:repeat(6,1fr) }
+  .subjects button { grid-column:span 2; padding-inline:2px }
+  .subjects button:nth-last-child(-n+2) { grid-column:span 3 }
+  .type-row { gap:7px; padding:12px 10px; font-size:15px }
+  .type-row small { font-size:12px }
+  .type-row button { padding-inline:10px; gap:5px; font-size:14px }
+  .type-row .active { width:136px }
+  .type-row svg { width:17px }
+  .row small { flex:none }
+}
+@media(max-width:365px){
+  .type-row svg { display:none }
+  .type-row .active { width:110px }
+  .quiz .line { gap:3px; font-size:13px }
+  footer { gap:3px; padding-inline:6px }
+  footer button,footer .primary { padding-inline:7px; font-size:14px }
+}
