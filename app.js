@@ -48,9 +48,29 @@ function home(next='home',sub=s){page=next;applySyncProgress();s=p.s=sub;r=p.run
  if(mode===modes[2])return examConfig(el)
  el.innerHTML=`<div class="line"><h2>${field==='c'?'全部章节':'选择题型'} <small>${groups.length}</small></h2>${btn(icon('shuffle')+'随机练习',"start(only().filter(q=>!ungraded(q)),true,'随机练习',10)",'link')}</div><div class="rows">${groups.map(field==='t'?typeRow:chapterRow).join('')}</div>`
 }
-function examConfig(el){groups=groups.map(g=>g.filter(q=>!ungraded(q))).filter(g=>g.length);el.innerHTML=`<article><h2>自选题量</h2><p>每类随机抽取，填 0 跳过该题型。交卷后查看答案。</p>${groups.map((g,i)=>`<label class="line">${g[0].t} · ${g.length} 题<input type="number" inputmode="numeric" min="0" max="${g.length}" value="${i?0:Math.min(10,g.length)}" oninput="countExam()"></label>`).join('')}<button class="primary" id="go" onclick="makeExam()"></button></article>`;countExam()}
+// runs/<subject> holds the active session; runs/<1000+subject> keeps its exam preferences after submission.
+const examKey=()=>1000+s
+function examConfig(el){
+ groups=groups.map(g=>g.filter(q=>!ungraded(q))).filter(g=>g.length)
+ const counts=p.runs[examKey()]?.counts
+ el.innerHTML=`<article><h2>自选题量</h2><p>按科目记住题量。每类随机抽取，填 0 跳过，交卷后查看答案。</p>${groups.map((g,i)=>{
+  const type=g[0].t,previous=counts?.[type]
+  const value=Math.min(g.length,Number.isInteger(previous)&&previous>=0?previous:i?0:10)
+  return `<label class="line">${esc(type)} · ${g.length} 题<input type="number" inputmode="numeric" min="0" max="${g.length}" value="${value}" oninput="countExam(true)"></label>`
+ }).join('')}<button class="primary" id="go" onclick="makeExam()"></button></article>`
+ countExam()
+}
 const inputs=()=>[...document.querySelectorAll('input[type=number]')]
-function countExam(){const go=document.querySelector('#go'),n=inputs().reduce((a,x)=>a+Number(x.value),0);go.disabled=!n||inputs().some(x=>!x.validity.valid);go.textContent=go.disabled?'请填写范围内的题量':`开始模拟考 · ${n} 题`}
+function countExam(edited=false){
+ const go=document.querySelector('#go'),fields=inputs(),n=fields.reduce((a,x)=>a+Number(x.value),0)
+ go.disabled=!n||fields.some(x=>!x.validity.valid)
+ go.textContent=go.disabled?'请填写范围内的题量':`开始模拟考 · ${n} 题`
+ if(!edited)return
+ go.dataset.edited='true'
+ const prefs=p.runs[examKey()]??={counts:{}}
+ fields.forEach((x,i)=>{if(x.validity.valid)prefs.counts[groups[i][0].t]=Number(x.value)})
+ save()
+}
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function makeExam(){start(groups.flatMap((g,i)=>shuffle(g).slice(0,+inputs()[i].value)),false,modes[2])}
 function study(group){

@@ -244,7 +244,8 @@ async function syncNow() {
       await persistSync();
     }
     loadSyncedExplanations();
-    if (document.querySelector('#content') && (page !== 'home' || mode !== modes[2]) && applySyncProgress()) home(page, s);
+    // Allow late-arriving exam preferences to load, but never replace a form being edited.
+    if (document.querySelector('#content') && !document.querySelector('#go[data-edited], #options input:focus') && applySyncProgress()) home(page, s);
     await persistSync();
     syncRetry = 3000;
     setSyncStatus(Object.keys(syncState.pending).length ? '同步仍在进行' : '已同步');
