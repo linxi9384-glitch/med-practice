@@ -1,18 +1,53 @@
 const root=document.querySelector('#app'),store=localStorage, names=['病理生理学','药理学','医学统计学','局部解剖学','习思想'],letters='ABCDEFGH'
-let bank,pics,index,p=JSON.parse(store.medProgress||'{"s":0,"marks":{},"stars":{},"runs":{},"history":[]}'),s=p.s,r,page='home',mode='章节练习',pool,groups
-const save=()=>{store.medProgress=JSON.stringify(p);captureProgress()},esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),btn=(label,action,cls='',attr='')=>`<button class="${cls}" onclick="${action}" ${attr}>${label}</button>`, unique=a=>[...new Set(a)], only=()=>bank.filter(q=>q.s===s),done=a=>a.filter(q=>q.id in p.marks).length
+let bank,pics,index,p,s,progressKey,subjects,limitedAccount,r,page='home',mode='章节练习',pool,groups
+const save=()=>{store[progressKey]=JSON.stringify(p);captureProgress()},esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),btn=(label,action,cls='',attr='')=>`<button class="${cls}" onclick="${action}" ${attr}>${label}</button>`, unique=a=>[...new Set(a)], only=()=>bank.filter(q=>q.s===s),done=a=>a.filter(q=>q.id in p.marks).length
 const paths={body:'M15 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M3 9l6 2v4l-2 7m14-13-6 2v4l2 7m-8-7h6',book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',star:'M12 2l3 6.6 7 .9-5.2 5 1.4 7-6.2-3.4-6.2 3.4 1.4-7-5.2-5 7-.9Z',wrong:'M5 3h14v18H5zM3 8h4m-4 8h4m3-7 5 6m0-6-5 6',time:'M3 12a9 9 0 1 0 9-9 9 9 0 0 0-8 5M3 3v6h6m3-2v6l4 2',right:'m9 6 6 6-6 6',heart:'M12 21C-8 8 6-2 12 6c6-8 20 2 0 15M4 12h5l2-3 2 6 2-3h5',pill:'M4 12 12 4a5.65 5.65 0 0 1 8 8l-8 8a5.65 5.65 0 0 1-8-8M8 8l8 8',stat:'M5 20V10m7 10V4m7 16v-7',list:'M4 5h16M4 12h16M4 19h16',target:'M21 12a9 9 0 1 1-9-9m4 9a4 4 0 1 1-4-4m0 4L22 2m-1 4h-3V3',exam:'M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h3',shuffle:'M3 6h3c5 0 6 12 12 12h3l-3-3m3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3l-3-3m3 3-3 3',lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2'}
 const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`,logo=`<strong><i>+</i>医题本</strong>`
+function logout(){
+ delete store.medKey
+ delete store.medLimitedKey
+ location.reload()
+}
+async function openBank(limited,password){
+ const response=await fetch(limited?'limited.bin?v=11':'bank.bin?v=9')
+ if(!response.ok)throw Error('bank unavailable')
+ const bytes=new Uint8Array(await response.arrayBuffer()),api=crypto.subtle
+ const storageKey=limited?'medLimitedKey':'medKey'
+ let raw
+ if(password){
+  const base=await api.importKey('raw',new TextEncoder().encode(password.trim()),'PBKDF2',false,['deriveBits'])
+  raw=new Uint8Array(await api.deriveBits({name:'PBKDF2',salt:bytes.slice(0,16),iterations:600000,hash:'SHA-256'},base,256))
+ }else raw=Uint8Array.from(JSON.parse(store[storageKey]))
+ const key=await api.importKey('raw',raw,'AES-GCM',false,['decrypt'])
+ const data=await api.decrypt({name:'AES-GCM',iv:bytes.slice(16,28)},key,bytes.slice(28))
+ const [questions,images]=JSON.parse(new TextDecoder().decode(data))
+ if(!questions.length||limited&&questions.some(q=>q.s!==4))throw Error('invalid bank')
+ return {questions,images,raw,limited,storageKey}
+}
 async function unlock(password){
- let raw;
+ let result
  try{
- const res=await fetch('bank.bin?v=9');if(!res.ok)throw Error();const bytes=new Uint8Array(await res.arrayBuffer()),cryptoAPI=crypto.subtle
- raw=store.medKey?Uint8Array.from(JSON.parse(store.medKey)):null
- if(password){const base=await cryptoAPI.importKey('raw',new TextEncoder().encode(password.trim()),'PBKDF2',false,['deriveBits']);raw=new Uint8Array(await cryptoAPI.deriveBits({name:'PBKDF2',salt:bytes.slice(0,16),iterations:600000,hash:'SHA-256'},base,256))}
- if(!raw)return lock()
- const key=await cryptoAPI.importKey('raw',raw,'AES-GCM',false,['decrypt']),data=await cryptoAPI.decrypt({name:'AES-GCM',iv:bytes.slice(16,28)},key,bytes.slice(28));[bank,pics]=JSON.parse(new TextDecoder().decode(data));store.medKey=JSON.stringify([...raw]);index=Object.fromEntries(bank.map(q=>[q.id,q]))
- }catch(e){if(!password&&e.name==='OperationError'){delete store.medKey;return lock('请重新输入账号')}return lock(e.name==='OperationError'?'账号不存在，请重新输入':'加载失败，请检查网络后刷新')}
- await openProgressSync(raw)
+  if(!password)result=await openBank(!!store.medLimitedKey)
+  else {
+   // The restricted account never needs to fetch the full bank.
+   try{result=await openBank(true,password)}catch(first){
+    try{result=await openBank(false,password)}catch(second){throw first.name==='OperationError'?second:first}
+   }
+  }
+ }catch(e){
+  if(!password&&e.name==='OperationError'){delete store.medKey;delete store.medLimitedKey;return lock('请重新输入账号')}
+  return lock(e.name==='OperationError'?'账号不存在，请重新输入':'加载失败，请检查网络后刷新')
+ }
+ limitedAccount=result.limited
+ bank=result.questions;pics=result.images
+ subjects=unique(bank.map(q=>q.s))
+ index=Object.fromEntries(bank.map(q=>[q.id,q]))
+ progressKey=limitedAccount?'medLimitedProgress':'medProgress'
+ p=JSON.parse(store[progressKey]||'null')||{marks:{},stars:{},runs:{},history:[]}
+ s=subjects.includes(p.s)?p.s:subjects[0]
+ delete store[limitedAccount?'medKey':'medLimitedKey']
+ store[result.storageKey]=JSON.stringify([...result.raw])
+ await openProgressSync(result.raw)
  home()
 }
 function lock(msg=''){root.innerHTML=`<form onsubmit="event.preventDefault();this.querySelector('button').disabled=true;unlock(this.elements.pass.value)">${logo}<img src="art.svg" alt=""><h1>登录医题本</h1><p>使用同一账号在不同设备继续学习</p><label class="account-label" for="account">账号</label><input id="account" name="pass" type="text" autocapitalize="none" autocomplete="username" spellcheck="false" required><button class="primary">${icon('lock')} 进入题库</button><div role="alert">${msg}</div></form>`}
@@ -37,8 +72,8 @@ function typeRow(g,i){
  ${btn(icon('book')+(bookmark?`续背 ${bookmark.i+1}/${g.length}`:'背题'),`study(groups[${i}])`,'active',`aria-label="${type}背题"`)}</div>`
 }
 const nav=['练习','错题本','收藏','记录'],modes=['章节练习','题型专项','模拟考试']
-function home(next='home',sub=s){page=next;applySyncProgress();s=p.s=sub;r=p.runs[s]||p.seq?.[s];save();const a=only(),num=done(a),right=a.filter(q=>p.marks[q.id]).length
- root.innerHTML=`<header><div>${logo}<nav>${['home','wrong','star','time'].map((k,i)=>btn(icon(i?k:'book')+nav[i],`home('${k}')`,page===k?'active':'')).join('')}</nav>${s===4?'':btn('AI 设置','settings()','link')}${btn(icon('lock'),`delete store.medKey;location.reload()`,'','aria-label="退出账号" title="退出账号"')}</div></header><section><div class="sync-bar">${syncButton()}</div><div class="subjects">${names.map((name,i)=>btn(icon(['heart','pill','stat','body','book'][i])+name,`home(page,${i})`,s===i?'active':'')).join('')}</div><div id="content"></div></section>`
+function home(next='home',sub=s){if(!subjects.includes(sub))return;page=next;applySyncProgress();s=p.s=sub;r=p.runs[s]||p.seq?.[s];save();const a=only(),num=done(a),right=a.filter(q=>p.marks[q.id]).length
+ root.innerHTML=`<header><div>${logo}<nav>${['home','wrong','star','time'].map((k,i)=>btn(icon(i?k:'book')+nav[i],`home('${k}')`,page===k?'active':'')).join('')}</nav>${s===4?'':btn('AI 设置','settings()','link')}${btn(icon('lock'),'logout()','','aria-label="退出账号" title="退出账号"')}</div></header><section><div class="sync-bar">${syncButton()}</div><div class="subjects" ${subjects.length===1?'hidden':''}>${subjects.map(i=>btn(icon(['heart','pill','stat','body','book'][i])+names[i],`home(page,${i})`,s===i?'active':'')).join('')}</div><div id="content"></div></section>`
  const box=document.querySelector('#content')
  if(page!=='home'){
  const list=a.filter(q=>page==='wrong'?p.marks[q.id]===false:p.stars[q.id]),history=p.history.filter(x=>x.s===s)

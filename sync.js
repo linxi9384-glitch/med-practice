@@ -7,7 +7,7 @@ let syncStatus = '正在连接同步服务';
 
 function syncStorage() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('med-practice-sync', 1);
+    const req = indexedDB.open(limitedAccount ? 'med-practice-sync-limited' : 'med-practice-sync', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('local');
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -39,7 +39,7 @@ async function giveHistoryIds() {
     const hash = await crypto.subtle.digest('SHA-256', syncEncoder.encode(input));
     item.id = syncHex(hash);
   }));
-  store.medProgress = JSON.stringify(p);
+  store[progressKey] = JSON.stringify(p);
 }
 
 function syncHex(bytes) {
@@ -90,7 +90,7 @@ function applySyncProgress() {
   syncState.observed = progressRecords();
   const changed = [...new Set([...Object.keys(previous), ...Object.keys(syncState.observed)])]
     .some(name => previous[name] !== syncState.observed[name]);
-  if (changed) store.medProgress = JSON.stringify(p);
+  if (changed) store[progressKey] = JSON.stringify(p);
   persistSync();
   return changed;
 }

@@ -44,11 +44,17 @@ export default {
     };
     const respond = (data, status = 200) => Response.json(data, {status, headers});
     if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
-    if (!authorized(request.headers.get('Authorization'), env.SYNC_TOKEN)) return respond({error: 'unauthorized'}, 401);
+    const auth = request.headers.get('Authorization');
+    const owner = authorized(auth, env.SYNC_TOKEN);
+    const limited = authorized(auth, env.LIMITED_SYNC_TOKEN);
+    if (owner === limited) return respond({error: 'unauthorized'}, 401);
+    // Table names come exclusively from the authenticated role, never from the request.
+    const records = owner ? 'sync_records' : 'limited_records';
+    const revision = owner ? 'sync_revision' : 'limited_revision';
     if (request.method === 'GET') {
       const since = Number(url.searchParams.get('since') ?? '0');
       if (!Number.isSafeInteger(since) || since < 0) return respond({error: 'invalid version'}, 400);
-      const {results} = await env.DB.prepare('SELECT name, payload, version FROM sync_records WHERE version > ? ORDER BY version, name LIMIT ?').bind(since, maxPage).all();
+      const {results} = await env.DB.prepare(`SELECT name, payload, version FROM ${records} WHERE version > ? ORDER BY version, name LIMIT ?`).bind(since, maxPage).all();
       const more = results.length === maxPage;
       const rows = more ? results.filter(row => row.version !== results.at(-1).version) : results;
       return respond({rows, more, version: rows.at(-1)?.version ?? since});
@@ -58,18 +64,19 @@ export default {
     try { rows = await parseBody(request); } catch { return respond({error: 'invalid JSON'}, 400); }
     if (!Array.isArray(rows) || !rows.length || rows.length > maxBatch || rows.some(row =>
       !Array.isArray(row) || row.length !== 3 || typeof row[0] !== 'string' || !recordName.test(row[0]) ||
+      (limited && /^(?:ai\/|runs\/(?!4$|1004$)|seq\/(?!4$)|study\/(?!4$|140[12358]$))/.test(row[0])) ||
       typeof row[1] !== 'string' || row[1].length < 38 || row[1].length > 350_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(row[1]) ||
       !Number.isSafeInteger(row[2]) || row[2] < 0
     ) || new Set(rows.map(row => row[0])).size !== rows.length) return respond({error: 'invalid records'}, 400);
-    const update = env.DB.prepare(`INSERT INTO sync_records (name, payload, version)
-      SELECT ?, ?, version FROM sync_revision WHERE id = 1
+    const update = env.DB.prepare(`INSERT INTO ${records} (name, payload, version)
+      SELECT ?, ?, version FROM ${revision} WHERE id = 1
       ON CONFLICT(name) DO UPDATE SET payload = excluded.payload, version = excluded.version
-      WHERE sync_records.version = ?`);
-    const statements = [env.DB.prepare('UPDATE sync_revision SET version = version + 1 WHERE id = 1')];
+      WHERE ${records}.version = ?`);
+    const statements = [env.DB.prepare(`UPDATE ${revision} SET version = version + 1 WHERE id = 1`)];
     for (const [name, payload, expected] of rows) {
       if (expected === 0) {
-        statements.push(env.DB.prepare(`INSERT OR IGNORE INTO sync_records (name, payload, version)
-          SELECT ?, ?, version FROM sync_revision WHERE id = 1`).bind(name, payload));
+        statements.push(env.DB.prepare(`INSERT OR IGNORE INTO ${records} (name, payload, version)
+          SELECT ?, ?, version FROM ${revision} WHERE id = 1`).bind(name, payload));
       } else {
         statements.push(update.bind(name, payload, expected));
       }

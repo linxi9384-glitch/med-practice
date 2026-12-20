@@ -44,3 +44,6 @@ input, select, textarea {
   footer { gap:3px; padding-inline:6px }
   footer button,footer .primary { padding-inline:7px; font-size:14px }
 }
+
+.subjects[hidden] { display:none }
+.subjects[hidden] + #content { margin-top:14px }
