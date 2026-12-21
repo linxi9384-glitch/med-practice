@@ -47,7 +47,3 @@ input, select, textarea {
 
 .subjects[hidden] { display:none }
 .subjects[hidden] + #content { margin-top:14px }
-.pharm-tabs { display:flex; gap:4px; padding:4px; background:#e5eeed; border-radius:15px; margin:16px 0 10px }
-.pharm-tabs button { flex:1; padding-inline:4px; font-size:15px; color:#49636a }
-.pharm-tabs .active { color:var(--green); background:white; box-shadow:0 1px 4px #182f3612 }
-.test-row i { width:58px; font-size:14px }
