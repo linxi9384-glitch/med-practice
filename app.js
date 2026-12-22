@@ -2,7 +2,7 @@ const root=document.querySelector('#app'),store=localStorage, names=['病理生�
 let bank,pics,index,p,s,progressKey,subjects,limitedAccount,r,page='home',mode='章节练习',pool,groups
 const save=()=>{store[progressKey]=JSON.stringify(p);captureProgress()},esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),btn=(label,action,cls='',attr='')=>`<button class="${cls}" onclick="${action}" ${attr}>${label}</button>`, unique=a=>[...new Set(a)], only=()=>bank.filter(q=>q.s===s),done=a=>a.filter(q=>q.id in p.marks).length
 const paths={body:'M15 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M3 9l6 2v4l-2 7m14-13-6 2v4l2 7m-8-7h6',book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',star:'M12 2l3 6.6 7 .9-5.2 5 1.4 7-6.2-3.4-6.2 3.4 1.4-7-5.2-5 7-.9Z',wrong:'M5 3h14v18H5zM3 8h4m-4 8h4m3-7 5 6m0-6-5 6',time:'M3 12a9 9 0 1 0 9-9 9 9 0 0 0-8 5M3 3v6h6m3-2v6l4 2',right:'m9 6 6 6-6 6',heart:'M12 21C-8 8 6-2 12 6c6-8 20 2 0 15M4 12h5l2-3 2 6 2-3h5',pill:'M4 12 12 4a5.65 5.65 0 0 1 8 8l-8 8a5.65 5.65 0 0 1-8-8M8 8l8 8',stat:'M5 20V10m7 10V4m7 16v-7',list:'M4 5h16M4 12h16M4 19h16',target:'M21 12a9 9 0 1 1-9-9m4 9a4 4 0 1 1-4-4m0 4L22 2m-1 4h-3V3',exam:'M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h3',shuffle:'M3 6h3c5 0 6 12 12 12h3l-3-3m3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3l-3-3m3 3-3 3',lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2'}
-const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`,logo=`<strong><i>+</i>医题本</strong>`
+const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`,logo=`<strong class="brand"><img src="genshin-192.png" alt="" width="34" height="34">原神</strong>`
 function logout(){
  delete store.medKey
  delete store.medLimitedKey
@@ -50,7 +50,7 @@ async function unlock(password){
  await openProgressSync(result.raw)
  home()
 }
-function lock(msg=''){root.innerHTML=`<form onsubmit="event.preventDefault();this.querySelector('button').disabled=true;unlock(this.elements.pass.value)">${logo}<img src="art.svg" alt=""><h1>登录医题本</h1><p>使用同一账号在不同设备继续学习</p><label class="account-label" for="account">账号</label><input id="account" name="pass" type="text" autocapitalize="none" autocomplete="username" spellcheck="false" required><button class="primary">${icon('lock')} 进入题库</button><div role="alert">${msg}</div></form>`}
+function lock(msg=''){root.innerHTML=`<form onsubmit="event.preventDefault();this.querySelector('button').disabled=true;unlock(this.elements.pass.value)">${logo}<img src="art.svg" alt=""><h1>登录原神</h1><p>使用同一账号在不同设备继续学习</p><label class="account-label" for="account">账号</label><input id="account" name="pass" type="text" autocapitalize="none" autocomplete="username" spellcheck="false" required><button class="primary">${icon('lock')} 进入题库</button><div role="alert">${msg}</div></form>`}
 const syncButton=()=>`<button type="button" class="sync-status" title="点击重试同步" onclick="scheduleSync(0)">${esc(syncStatus)}</button>`
 const ungraded=q=>q.ungraded||q.src==='补充解析'
 // Numeric IDs are persisted in study/<id>; keep these codes stable across releases.
