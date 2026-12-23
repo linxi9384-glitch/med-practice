@@ -9,7 +9,7 @@ function logout(){
  location.reload()
 }
 async function openBank(limited,password){
- const response=await fetch(limited?'limited.bin?v=11':'bank.bin?v=13')
+ const response=await fetch(limited?'limited.bin?v=11':'bank.bin?v=15')
  if(!response.ok)throw Error('bank unavailable')
  const bytes=new Uint8Array(await response.arrayBuffer()),api=crypto.subtle
  const storageKey=limited?'medLimitedKey':'medKey'
