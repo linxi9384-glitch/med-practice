@@ -2,6 +2,51 @@ const recordName = /^(?:(?:marks|stars|ai)\/[a-f0-9]{12}|(?:runs|seq|study)\/[0-
 const maxBatch = 20;
 const maxPage = 80;
 const maxBody = 2_000_000;
+const dayMs = 86_400_000;
+const chinaOffset = 8 * 3_600_000;
+const dayNumber = time => Math.floor((time + chinaOffset) / dayMs);
+const dayLabel = day => new Date(day * dayMs).toISOString().slice(0, 10);
+// Only masked labels leave the worker. A fixed mask length hides username length.
+const rankAccounts = [['sync', 'b***'], ['limited', 's***'], ['extra', 'f***']];
+
+async function onlineTime(request, env, account, respond) {
+  const now = Date.now();
+  if (request.method === 'GET') {
+    const day = dayLabel(dayNumber(now));
+    const {results} = await env.DB.prepare(
+      'SELECT account, SUM(CASE WHEN day = ? THEN milliseconds ELSE 0 END) AS today, SUM(milliseconds) AS total FROM online_time GROUP BY account'
+    ).bind(day).all();
+    const byAccount = new Map(results.map(row => [row.account, row]));
+    return respond({day, rows: rankAccounts.map(([key, label]) => ({
+      label, self: key === account, today: Math.floor((byAccount.get(key)?.today ?? 0) / 1000),
+      total: Math.floor((byAccount.get(key)?.total ?? 0) / 1000),
+    }))});
+  }
+  if (request.method !== 'POST') return respond({error: 'method'}, 405);
+  let period;
+  try { period = await parseBody(request, 128); } catch { return respond({error: 'invalid JSON'}, 400); }
+  if (!Array.isArray(period) || period.length !== 2 || !period.every(Number.isSafeInteger))
+    return respond({error: 'invalid interval'}, 400);
+  const [start, observedEnd] = period;
+  const end = Math.min(observedEnd, now);
+  if (observedEnd - start > 22_000 || start < now - 90_000 || observedEnd > now + 5_000 || start >= end)
+    return respond({error: 'invalid interval'}, 400);
+  // A shared per-day watermark credits overlapping reports from multiple devices only once.
+  const update = env.DB.prepare(`INSERT INTO online_time (account, day, milliseconds, through)
+    VALUES (?, ?, ? - ?, ?)
+    ON CONFLICT(account, day) DO UPDATE SET
+      milliseconds = online_time.milliseconds + MAX(0, excluded.through - MAX(online_time.through, ?)),
+      through = MAX(online_time.through, excluded.through)`);
+  const writes = [];
+  for (let cursor = start; cursor < end;) {
+    const day = dayNumber(cursor);
+    const stop = Math.min(end, (day + 1) * dayMs - chinaOffset);
+    writes.push(update.bind(account, dayLabel(day), stop, cursor, stop, cursor));
+    cursor = stop;
+  }
+  await env.DB.batch(writes);
+  return respond({ok: true});
+}
 
 function authorized(value, expected) {
   if (typeof expected !== 'string' || expected.length !== 64 || !value || value.length !== 71) return false;
@@ -12,7 +57,7 @@ function authorized(value, expected) {
   return difference === 0 && actual.length === required.length;
 }
 
-async function parseBody(request) {
+async function parseBody(request, limit = maxBody) {
   const reader = request.body?.getReader();
   if (!reader) return null;
   const decoder = new TextDecoder();
@@ -22,7 +67,7 @@ async function parseBody(request) {
     const {done, value} = await reader.read();
     if (done) return JSON.parse(body + decoder.decode());
     length += value.length;
-    if (length > maxBody) {
+    if (length > limit) {
       await reader.cancel();
       return null;
     }
@@ -34,10 +79,10 @@ export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin');
     const url = new URL(request.url);
-    if (origin !== env.SITE_ORIGIN || url.pathname !== '/state') return new Response(null, {status: 404});
+    if (origin !== env.SITE_ORIGIN || !['/state', '/online'].includes(url.pathname)) return new Response(null, {status: 404});
     const headers = {
       'Access-Control-Allow-Origin': env.SITE_ORIGIN,
-      'Access-Control-Allow-Methods': 'GET, PATCH, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, PATCH, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
       'Cache-Control': 'no-store',
       'Vary': 'Origin',
@@ -51,6 +96,7 @@ export default {
     if (Number(owner) + Number(limited) + Number(extra) !== 1) return respond({error: 'unauthorized'}, 401);
     // Table names come exclusively from the authenticated account, never from the request.
     const prefix = owner ? 'sync' : limited ? 'limited' : 'extra';
+    if (url.pathname === '/online') return onlineTime(request, env, prefix, respond);
     const records = `${prefix}_records`;
     const revision = `${prefix}_revision`;
     if (request.method === 'GET') {

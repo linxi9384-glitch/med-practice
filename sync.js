@@ -152,7 +152,7 @@ class SyncHttpError extends Error {
   }
 }
 
-async function requestSync(method, suffix = '', rows) {
+async function requestSync(method, suffix = '', rows, resource = 'state', keepalive = false) {
   const endpoints = activeSyncEndpoint
     ? [activeSyncEndpoint, ...syncEndpoints.filter(endpoint => endpoint !== activeSyncEndpoint)]
     : syncEndpoints;
@@ -164,9 +164,9 @@ async function requestSync(method, suffix = '', rows) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 6500);
     try {
-      const response = await fetch(`${endpoint}/state${suffix}`, {
+      const response = await fetch(`${endpoint}/${resource}${suffix}`, {
         method, headers, body, signal: controller.signal, cache: 'no-store',
-        credentials: 'omit', redirect: 'error',
+        credentials: 'omit', redirect: 'error', keepalive,
       });
       if (!response.ok) throw new SyncHttpError(response.status);
       const data = await response.json();

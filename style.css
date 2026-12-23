@@ -50,3 +50,21 @@ input, select, textarea {
 .brand img { width:34px; height:34px; flex:none; margin:0; border-radius:9px }
 .chapter-status { text-align:right; white-space:nowrap }
 .chapter-status b { color:var(--green); font-weight:650 }
+.rank-card { width:100%; margin:14px 0; padding:clamp(14px,4vw,28px); background:white; border:1px solid var(--edge); border-radius:18px }
+.rank-card p { margin:8px 0 14px }
+.rank-actions { justify-content:flex-start; flex-wrap:wrap; margin:12px 0 }
+.rank-actions .link { margin-left:auto }
+.rank-table { width:100%; border-collapse:separate; border-spacing:0; text-align:left; font-variant-numeric:tabular-nums }
+.rank-table caption { text-align:left; color:#586d74; padding:9px 0 }
+.rank-table th,.rank-table td { border-bottom:1px solid var(--edge); padding:12px 8px }
+.rank-table thead th { color:#435c65 }
+.rank-table .rank-self { background:#effbf7 }
+.rank-table th small { margin-inline-start:6px; color:var(--green) }
+@media (max-width:580px) {
+ .rank-table th,.rank-table td { padding:9px 4px; font-size:.875rem }
+ .rank-table th small { display:block; margin:0 }
+}
+@media (min-width:721px) and (max-width:900px) {
+ header nav { gap:3px }
+ header nav button { padding-inline:7px; white-space:nowrap }
+}
