@@ -73,5 +73,5 @@ async function explain(q){
   await rememberExplanation(id,answer.trim())
  }catch(e){failures.set(id,reason(e))}finally{busy.delete(id);aiPanel(q)}
 }
-if(savedAccount())unlock();else lock()
+boot()
 

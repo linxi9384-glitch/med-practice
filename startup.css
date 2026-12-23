@@ -1,0 +1,35 @@
+.startup {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  color: #394e56;
+  background: #c5d7db;
+  transition: opacity 300ms ease-out;
+}
+.startup[hidden] { display: none }
+.startup-scene { display: block; width: 100%; height: 100%; position: absolute; inset: 0; stroke: none }
+.startup-caption {
+  position: absolute;
+  top: max(8%, calc(env(safe-area-inset-top) + 12px));
+  inset-inline: 0;
+  text-align: center;
+  text-shadow: 0 1px 12px #fff9e8;
+}
+.startup-caption b { display: block; font: 650 clamp(2rem, 6vmin, 3.5rem)/1.2 "Songti SC", SimSun, serif; letter-spacing: .25em; padding-inline-start: .25em }
+.startup-caption span { display: block; margin-top: 9px; font-size: .875rem; letter-spacing: .14em }
+.startup-approach { transform-origin: 50% 49%; animation: startup-approach 2100ms ease-out both }
+.startup-clouds { animation: startup-clouds 8s ease-in-out infinite alternate }
+.startup-light { opacity: .22; transition: opacity 280ms ease }
+.startup-door { transition: transform 280ms cubic-bezier(.25,.1,.25,1) }
+.startup-opening .startup-door-left { transform: translateX(-34px) }
+.startup-opening .startup-door-right { transform: translateX(34px) }
+.startup-opening .startup-light { opacity: .94 }
+.startup-hidden { opacity: 0; pointer-events: none }
+.startup-fallback { position: fixed; z-index: 21; inset-inline: 0; bottom: 10%; text-align: center }
+@keyframes startup-approach { from { transform: scale(.83) } to { transform: scale(1) } }
+@keyframes startup-clouds { from { transform: translateX(-18px) } to { transform: translateX(18px) } }
+@media (prefers-reduced-motion: reduce) {
+  .startup,.startup-approach,.startup-clouds,.startup-door,.startup-light { animation: none; transition: none }
+}
