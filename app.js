@@ -65,6 +65,44 @@ const ungraded=q=>q.ungraded||q.src==='补充解析'
 // Numeric IDs are persisted in study/<id>; keep these codes stable across releases.
 const studyTypes={'单选题':1,'多选题':2,'判断题':3,'填空题':4,'简答题':5,'名词解释':6,'计算题':7,'论述题':8,'其它':9,'资料题':10}
 const typeKey=q=>1000+q.s*100+studyTypes[q.t]
+// Persist numeric run keys separately from exams and their settings.
+const typeRunKey=q=>3000+q.s*100+studyTypes[q.t]
+const chapterName=q=>q.book?q.book[1]:q.s===2?q.c.split('章')[0]+'章':q.c
+function chapterRunKey(q){
+ if(q.book)return `2${q.s}${String(q.book[0]).padStart(10,'0')}`
+ let hash=2166136261
+ for(const ch of chapterName(q))hash=Math.imul(hash^ch.codePointAt(0),16777619)
+ return `2${q.s}${String(hash>>>0).padStart(10,'0')}`
+}
+function chapterGroups(items){
+ return s===1?pharmChapters(items):unique(items.map(chapterName)).map(name=>items.filter(q=>chapterName(q)===name))
+}
+function migratePractice(items){
+ const old=p.runs[s]
+ if(!old||old.exam||!['章节练习','题型专项'].includes(old.title))return
+ const focus=old.ids[old.i]
+ if(old.title==='题型专项'){
+  const q=index[focus]||old.ids.map(id=>index[id]).find(Boolean)
+  if(!q)return
+  p.runs[typeRunKey(q)]??=old
+ }else{
+  const seen=new Set(old.ids)
+  const matched=chapterGroups(items).filter(g=>g.some(q=>seen.has(q.id)))
+  if(!matched.length)return
+  for(const g of matched){
+   const ids=g.map(q=>q.id),available=new Set(ids)
+   const resume=available.has(focus)?focus:ids.find(id=>!(id in old.scores)&&!old.show[id])||ids.find(id=>seen.has(id))
+   const select=values=>Object.fromEntries(Object.entries(values).filter(([id])=>available.has(id)))
+   p.runs[chapterRunKey(g[0])]??={...old,chapter:undefined,title:chapterName(g[0]),ids,i:ids.indexOf(resume),answers:select(old.answers),show:select(old.show),scores:select(old.scores)}
+  }
+ }
+ delete p.runs[s]
+}
+const runLabel=run=>`续做 ${run.i+1}/${run.ids.length}`
+function chapterStatus(g){
+ const run=p.runs[chapterRunKey(g[0])]
+ return `<small class="chapter-status">${done(g)} / ${g.length} 题${run?`<br><b>${runLabel(run)}</b>`:''}</small>`
+}
 function refreshPharmProgress(items){
  const sessions=[p.runs[1],p.seq?.[1],p.study?.[1],...unique(items.map(typeKey)).map(key=>p.study?.[key])].filter(Boolean)
  for(const q of items.filter(q=>q.alias)){
@@ -111,7 +149,7 @@ function textbookRow(g,i){
  const [n,title,paperPage]=g[0].book
  const heading=!paperPage&&groups[i-1]?.[0].book[2]?'<p class="chapter-heading">补充专题</p>':''
  const detail=paperPage?`<small>教材第 ${paperPage} 页</small>`:''
- return heading+btn(`<i>${paperPage?String(n).padStart(2,'0'):'补'}</i><span>${esc(title)}${detail}</span><small>${done(g)} / ${g.length} 题</small>${icon('right')}`,`start(groups[${i}],false,mode)`,'row')
+ return heading+btn(`<i>${paperPage?String(n).padStart(2,'0'):'补'}</i><span>${esc(title)}${detail}</span>${chapterStatus(g)}${icon('right')}`,`openChapter(groups[${i}])`,'row')
 }
 function chapterRow(g,i){
  if(s===1)return textbookRow(g,i)
@@ -120,40 +158,42 @@ function chapterRow(g,i){
  let title=g[0].c
  if(s===2)title=title.split('章')[0]+'章'
  if(s===4)title=title.replace(/^第[一二三四五六七八九十]+章\s*/,'')
- return btn(`<i>${badge}</i><span>${esc(title)}</span><small>${done(g)} / ${g.length} 题</small>${icon('right')}`,`start(groups[${i}],false,mode)`,'row')
+ return btn(`<i>${badge}</i><span>${esc(title)}</span>${chapterStatus(g)}${icon('right')}`,`openChapter(groups[${i}])`,'row')
 }
 function typeRow(g,i){
- const type=esc(g[0].t), bookmark=p.study?.[typeKey(g[0])]
+ const type=esc(g[0].t), bookmark=p.study?.[typeKey(g[0])], run=p.runs[typeRunKey(g[0])]
  return `<div class="type-row"><span>${type}<small>已练 ${done(g)} / ${g.length} 题</small></span>
- ${btn('练题',`start(groups[${i}],true,mode)`,'type-practice',`aria-label="${type}练题"`)}
+ ${btn(run?'续做':'练题',`openType(groups[${i}])`,'type-practice',`aria-label="${type}练题"`)}
  ${btn(icon('book')+(bookmark?`续背 ${bookmark.i+1}/${g.length}`:'背题'),`study(groups[${i}])`,'active',`aria-label="${type}背题"`)}</div>`
 }
 const nav=['练习','错题本','收藏','记录'],modes=['章节练习','题型专项','模拟考试']
 function home(next='home',sub=s){if(!subjects.includes(sub))return;page=next;applySyncProgress();s=p.s=sub
  const a=only()
  if(s===1)refreshPharmProgress(a)
- r=p.runs[s]||p.seq?.[s];save();const num=done(a),right=a.filter(q=>p.marks[q.id]).length
+ migratePractice(a)
+ const resumable=p.runs[s]
+ r=(mode===modes[2]&&resumable?.exam?undefined:resumable)||p.seq?.[s];save();const num=done(a),right=a.filter(q=>p.marks[q.id]).length
  root.innerHTML=`<header><div>${logo}<nav>${['home','wrong','star','time'].map((k,i)=>btn(icon(i?k:'book')+nav[i],`home('${k}')`,page===k?'active':'')).join('')}</nav>${s===4?'':btn('AI 设置','settings()','link')}${btn(icon('lock'),'logout()','','aria-label="退出账号" title="退出账号"')}</div></header><section><div class="sync-bar">${syncButton()}</div><div class="subjects" ${subjects.length===1?'hidden':''}>${subjects.map(i=>btn(icon(['heart','pill','stat','body','book'][i])+names[i],`home(page,${i})`,s===i?'active':'')).join('')}</div><div id="content"></div></section>`
  const box=document.querySelector('#content')
  if(page!=='home'){
  const list=a.filter(q=>page==='wrong'?p.marks[q.id]===false:p.stars[q.id]),history=p.history.filter(x=>x.s===s)
  box.innerHTML=`<h2>${{wrong:'错题本',star:'我的收藏',time:'练习记录'}[page]}</h2>`+(page==='time'?`<p>学习记录随账号同步</p>`+history.map(x=>`<article>${esc(x.title)} · ${esc(x.date)}<p>答对 ${esc(x.good)} / ${esc(x.total)} 题</p></article>`).join(''):(list.length?btn(`随机重练 ${list.length} 题`,`start(pool,true,'复习')`,'primary'):'')+list.map((q,i)=>btn(`<span>${esc(q.b.slice(0,60))}<small>${esc(q.c)} · ${q.t}</small></span>${icon('right')}`,`start([pool[${i}]],false,'复习')`,'row')).join(''))+((page==='time'?history:list).length?'':'<article>本科目暂无记录</article>');pool=list;return}
- box.innerHTML=`<div class="hero"><div><h1>${names[s]}</h1><p>已练 ${num} / ${a.length} 题　 ·　正确率 ${num?Math.round(100*right/num)+'%':'—'}</p><progress value="${num}" max="${a.length}"></progress>${btn(r?'继续'+esc(r.title)+' · '+(r.i+1)+'/'+r.ids.length:icon('book')+'顺序练题',r?'quiz()':'sequence()','primary')}</div><img src="art.svg" alt=""></div><div class="line seq">${btn(icon('book')+(p.study?.[s]?'继续背题 · '+(p.study[s].i+1)+'/'+a.length:'顺序背题'),'study()','active')}${p.runs[s]?btn(p.seq?.[s]?'继续顺序练题':'顺序练题','sequence()','link'):s===1?'<small>新练习按教材章次排列</small>':'<small>先单选和多选，再练其他题型</small>'}</div><div class="modes">${modes.map((m,i)=>btn(icon(['book','target','exam'][i])+m,`mode=modes[${i}];home()`,mode===m?'active':'')).join('')}</div><div id="options"></div>`
- const el=document.querySelector('#options'),field=mode===modes[0]?'c':'t';const groupName=q=>field==='c'&&s===2?q.c.split('章')[0]+'章':q[field];groups=field==='c'&&s===1?pharmChapters(a):unique(a.map(groupName)).map(name=>a.filter(q=>groupName(q)===name))
+ box.innerHTML=`<div class="hero"><div><h1>${names[s]}</h1><p>已练 ${num} / ${a.length} 题　 ·　正确率 ${num?Math.round(100*right/num)+'%':'—'}</p><progress value="${num}" max="${a.length}"></progress>${btn(r?'继续'+esc(r.title)+' · '+(r.i+1)+'/'+r.ids.length:icon('book')+'顺序练题',r?'quiz()':'sequence()','primary')}</div><img src="art.svg" alt=""></div><div class="line seq">${btn(icon('book')+(p.study?.[s]?'继续背题 · '+(p.study[s].i+1)+'/'+a.length:'顺序背题'),'study()','active')}${resumable&&r===resumable?btn(p.seq?.[s]?'继续顺序练题':'顺序练题','sequence()','link'):s===1?'<small>新练习按教材章次排列</small>':'<small>先单选和多选，再练其他题型</small>'}</div><div class="modes">${modes.map((m,i)=>btn(icon(['book','target','exam'][i])+m,`mode=modes[${i}];home()`,mode===m?'active':'')).join('')}</div><div id="options"></div>`
+ const el=document.querySelector('#options'),field=mode===modes[0]?'c':'t';groups=field==='c'?chapterGroups(a):unique(a.map(q=>q.t)).map(type=>a.filter(q=>q.t===type))
  if(mode===modes[2])return examConfig(el)
  if(s===1&&field==='c'){
   el.innerHTML=`<div class="line"><h2>教材章节 <small>${groups.filter(g=>g[0].book[2]).length}</small></h2>${btn(icon('shuffle')+'随机练习',"start(only().filter(q=>!ungraded(q)),true,'随机练习',10)",'link')}</div>
-  <p>按人卫版《药理学》第 10 版排列，合并章节测验、随堂练习和作业。仅显示有题的章节。</p><div class="rows">${groups.map(chapterRow).join('')}</div>`
+  <p>按人卫版《药理学》第 10 版排列。各章独立保存进度。</p><div class="rows">${groups.map(chapterRow).join('')}</div>`
   return
  }
- el.innerHTML=`<div class="line"><h2>${field==='c'?'全部章节':'选择题型'} <small>${groups.length}</small></h2>${btn(icon('shuffle')+'随机练习',"start(only().filter(q=>!ungraded(q)),true,'随机练习',10)",'link')}</div><div class="rows">${groups.map(field==='t'?typeRow:chapterRow).join('')}</div>`
+ el.innerHTML=`<div class="line"><h2>${field==='c'?'全部章节':'选择题型'} <small>${groups.length}</small></h2>${btn(icon('shuffle')+'随机练习',"start(only().filter(q=>!ungraded(q)),true,'随机练习',10)",'link')}</div>${field==='c'?'<p>各章独立保存进度，返回后可以随时续做。</p>':''}<div class="rows">${groups.map(field==='t'?typeRow:chapterRow).join('')}</div>`
 }
 // runs/<subject> holds the active session; runs/<1000+subject> keeps its exam preferences after submission.
 const examKey=()=>1000+s
 function examConfig(el){
  groups=groups.map(g=>g.filter(q=>!ungraded(q))).filter(g=>g.length)
- const counts=p.runs[examKey()]?.counts
- el.innerHTML=`<article><h2>自选题量</h2><p>按科目记住题量。每类随机抽取，填 0 跳过，交卷后查看答案。</p>${groups.map((g,i)=>{
+ const counts=p.runs[examKey()]?.counts,exam=p.runs[s]
+ el.innerHTML=`<article>${exam?.exam?btn(`继续模拟考试 · ${exam.i+1}/${exam.ids.length}`,'resumeRun(s)','primary'):''}<h2>自选题量</h2><p>按科目记住题量。每类随机抽取，填 0 跳过，交卷后查看答案。</p>${groups.map((g,i)=>{
   const type=g[0].t,previous=counts?.[type]
   const value=Math.min(g.length,Number.isInteger(previous)&&previous>=0?previous:i?0:10)
   return `<label class="line">${esc(type)} · ${g.length} 题<input type="number" inputmode="numeric" min="0" max="${g.length}" value="${value}" oninput="countExam(true)"></label>`
@@ -164,7 +204,7 @@ const inputs=()=>[...document.querySelectorAll('input[type=number]')]
 function countExam(edited=false){
  const go=document.querySelector('#go'),fields=inputs(),n=fields.reduce((a,x)=>a+Number(x.value),0)
  go.disabled=!n||fields.some(x=>!x.validity.valid)
- go.textContent=go.disabled?'请填写范围内的题量':`开始模拟考 · ${n} 题`
+ go.textContent=go.disabled?'请填写范围内的题量':`${p.runs[s]?.exam?'另开模拟考':'开始模拟考'} · ${n} 题`
  if(!edited)return
  go.dataset.edited='true'
  const prefs=p.runs[examKey()]??={counts:{}}
@@ -190,9 +230,18 @@ function sequence(){
  r=p.seq[s]??={ids:sequenceItems().map(q=>q.id),i:0,title:'顺序练题',answers:{},scores:{},show:{}}
  quiz()
 }
-function start(a,mix,title,n=a.length){if(p.runs[s]&&!confirm('开始新练习将替换本科目未完成的进度，已判分的记录会保留。继续吗？'))return
- r=p.runs[s]={ids:(mix?shuffle(a):a).slice(0,n).map(q=>q.id),i:0,title,exam:title===modes[2],answers:{},scores:{},show:{}}
- quiz()}
+function resumeRun(key){r=p.runs[key];quiz()}
+function openChapter(a){const key=chapterRunKey(a[0]);p.runs[key]?resumeRun(key):start(a,false,chapterName(a[0]),a.length,key)}
+function openType(a){const key=typeRunKey(a[0]);p.runs[key]?resumeRun(key):start(a,true,a[0].t+'专项',a.length,key)}
+function start(a,mix,title,n=a.length,key){
+ const exam=title===modes[2]
+ if(!a.length)return
+ if(exam&&p.runs[s]?.exam&&!confirm('另开模拟考试会替换当前试卷。继续吗？'))return
+ r={ids:(mix?shuffle(a):a).slice(0,n).map(q=>q.id),i:0,title,exam,answers:{},scores:{},show:{}}
+ if(exam)p.runs[s]=r
+ else if(key!==undefined)p.runs[key]=r
+ quiz()
+}
 function rich(x){return esc(x).replaceAll('&amp;gt;','&gt;').replaceAll('&amp;lt;','&lt;').replaceAll('\\_','_').replace(/!\[([^\]]*)\]\((.*?)\)/g,(_,alt,f)=>`<img alt="${alt}" src="data:image/png;base64,${pics[f]}">`).replace(/\n+/g,'<br>')}
 function current(){
  const q=index[r.ids[r.i]]
@@ -205,10 +254,11 @@ function questionLocation(q){
  const [n,title,paperPage]=q.book
  return `${paperPage?`第 ${n} 章`:'补充专题'} ${esc(title)}`
 }
+const resumablePractice=()=>r===p.seq?.[s]||Object.values(p.runs).includes(r)
 function quiz(top=true){save();const q=current(),id=q.id,ans=r.answers[id]||'',reveal=r.study||r.submitted||r.show[id],score=r.scores[id],last=r.i===r.ids.length-1,uncertain=ungraded(q)
 root.innerHTML=`<section class="quiz"><div class="line">${btn('‹ 返回','home()')}<b>${esc(r.title)}　${r.i+1} / ${r.ids.length}</b>${btn(icon('star'),`p.stars['${id}']=!p.stars['${id}'];quiz(false)`,p.stars[id]?'gold':'','aria-label="收藏题目"')}</div><progress value="${r.i+1}" max="${r.ids.length}"></progress><div class="sync-bar">${syncButton()}</div><article><small>${q.t}　·　${questionLocation(q)}${uncertain?' · 答案待核实，不计分':''}</small><div class="stem">${rich(q.b)}</div>${q.o.length?q.o.map((o,i)=>{let k=letters[i],selected=ans.includes(k);return btn(`<i>${q.labels?.[i]??k}</i><span>${rich(o)}</span>`, `pick('${k}')`,'option '+(reveal&&q.k.includes(k)?'yes':selected?reveal&&!uncertain?'no':'active':''),`aria-pressed="${selected}" ${reveal?'disabled':''}`)}).join(''):r.study?'':`<textarea placeholder="写下你的答案，也可以先口述" oninput="r.answers[current().id]=this.value;save()" ${reveal?'readonly':''}>${esc(ans)}</textarea>`}
 ${reveal?`<aside><b>${score===undefined?'':score?'回答正确 · ':'回答错误 · '}${q.src}</b><div>${rich(q.a)}</div>${!r.study&&!q.k&&!uncertain&&score===undefined?btn('未掌握','grade(false)')+btn('答对了','grade(true)','primary'):''}</aside>`:!r.exam?btn(q.k?'确认答案':'查看参考答案',q.k?'grade()':`r.show[current().id]=true;quiz(false)`,'primary',q.k&&!ans?'disabled':''): ''}${q.s===4||r.exam&&!r.submitted?'':`<details class="builtin" ${reveal?'open':''}><summary>${reveal?'本题解析':'查看内置解析'}</summary><div>${esc(q.note).replace(/ ([②③④])/g,'<br>$1')}</div></details><div id="ai"></div>`}</article>
-<details><summary>${r.study?'背题目录':'答题卡'}</summary>${r.ids.map((x,i)=>btn(i+1,`jump(${i})`,x in r.scores?r.scores[x]?'yes':'no':r.answers[x]?'active':'')).join('')}</details><footer>${btn('上一题','jump(r.i-1)','',r.i?'':'disabled')}${r.study?btn('回到首题','jump(0)'):btn(r.exam&&!r.submitted?'交卷':'结束练习','finish()')}${last&&r.study?btn('完成背题','delete p.study[r.studyKey??s];home()','primary'):btn(last?'查看结果':'下一题',last?'finish()':'jump(r.i+1)','primary')}</footer></section>`;aiPanel(q);if(top)scrollTo(0,0)}
+<details><summary>${r.study?'背题目录':'答题卡'}</summary>${r.ids.map((x,i)=>btn(i+1,`jump(${i})`,x in r.scores?r.scores[x]?'yes':'no':r.answers[x]?'active':'')).join('')}</details><footer>${btn('上一题','jump(r.i-1)','',r.i?'':'disabled')}${r.study?btn('回到首题','jump(0)'):r.exam?(last?'':btn(r.submitted?'查看结果':'交卷','finish()')):btn(resumablePractice()?'保存退出':'结束复习','home()')}${last&&r.study?btn('完成背题','delete p.study[r.studyKey??s];home()','primary'):btn(last?(r.exam&&!r.submitted?'交卷':'查看结果'):'下一题',last?'finish()':'jump(r.i+1)','primary')}</footer></section>`;aiPanel(q);if(top)scrollTo(0,0)}
 function jump(i){r.i=i;quiz()}
 function pick(k){const q=current(),a=r.answers[q.id]||'';r.answers[q.id]=q.t==='多选题'?(a.includes(k)?a.replace(k,''):[...a,k].sort().join('')):k;quiz(false)}
 function grade(ok){const q=current();if(ungraded(q))return;r.show[q.id]=true;p.marks[q.id]=r.scores[q.id]=ok??(r.answers[q.id]===q.k);quiz(false)}
@@ -216,6 +266,18 @@ function finish(){
  if(!r.submitted&&r.exam){let blank=r.ids.filter(x=>!r.answers[x]).length;if(!confirm(`还有 ${blank} 题未填写，确认交卷？`))return
  for(const x of r.ids)if(index[x].k)p.marks[x]=r.scores[x]=r.answers[x]===index[x].k;r.submitted=true;save()}
  const pending=r.ids.filter(x=>!(x in r.scores)&&!ungraded(index[x])),good=Object.values(r.scores).filter(Boolean).length,total=Object.keys(r.scores).length
- root.innerHTML=`<section><article><h1>${esc(r.title)} · 答题结果</h1><p>已判 ${total} 题，答对 ${good} 题，未判 ${pending.length} 题</p>${pending.length?btn(r.submitted?'去自评':'继续作答',`jump(${r.ids.indexOf(pending[0])})`,'primary'):''}${btn('完成并保存记录','complete()','primary')}<p>点题号查看详情，绿色为答对，红色为答错。</p>${r.ids.map((x,i)=>btn(i+1,`jump(${i})`,x in r.scores?r.scores[x]?'yes':'no':'')).join('')}</article></section>`;scrollTo(0,0)}
-function complete(){const scores=Object.values(r.scores);p.history.unshift({s,id:crypto.randomUUID(),timestamp:Date.now(),title:r.title,date:new Date().toLocaleString(),good:scores.filter(Boolean).length,total:scores.length});if(r===p.seq?.[s])delete p.seq[s];else delete p.runs[s];home()}
+ const exit=r.exam?btn('完成并保存记录','complete()','primary'):pending.length?btn(resumablePractice()?'保存进度并返回':'返回','home()','link'):btn('完成练习','complete()','primary')
+ root.innerHTML=`<section><article><h1>${esc(r.title)} · 答题结果</h1><p>已判 ${total} 题，答对 ${good} 题，未判 ${pending.length} 题</p>${pending.length?btn(r.submitted?'去自评':'继续作答',`jump(${r.ids.indexOf(pending[0])})`,'primary'):''}${exit}<p>点题号查看详情，绿色为答对，红色为答错。</p>${r.ids.map((x,i)=>btn(i+1,`jump(${i})`,x in r.scores?r.scores[x]?'yes':'no':'')).join('')}</article></section>`;scrollTo(0,0)}
+function complete(){
+ if(r.exam){
+  const scores=Object.values(r.scores)
+  p.history.unshift({s,id:crypto.randomUUID(),timestamp:Date.now(),title:r.title,date:new Date().toLocaleString(),good:scores.filter(Boolean).length,total:scores.length})
+ }
+ if(r===p.seq?.[s])delete p.seq[s]
+ else{
+  const key=Object.keys(p.runs).find(key=>p.runs[key]===r)
+  if(key!==undefined)delete p.runs[key]
+ }
+ home()
+}
 

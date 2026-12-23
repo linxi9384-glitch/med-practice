@@ -48,3 +48,5 @@ input, select, textarea {
 .subjects[hidden] { display:none }
 .subjects[hidden] + #content { margin-top:14px }
 .brand img { width:34px; height:34px; flex:none; margin:0; border-radius:9px }
+.chapter-status { text-align:right; white-space:nowrap }
+.chapter-status b { color:var(--green); font-weight:650 }
