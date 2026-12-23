@@ -7,7 +7,7 @@ let syncStatus = '正在连接同步服务';
 
 function syncStorage() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(limitedAccount ? 'med-practice-sync-limited' : 'med-practice-sync', 1);
+    const req = indexedDB.open('med-practice-sync' + account.suffix, 1);
     req.onupgradeneeded = () => req.result.createObjectStore('local');
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

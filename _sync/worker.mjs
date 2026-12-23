@@ -47,10 +47,12 @@ export default {
     const auth = request.headers.get('Authorization');
     const owner = authorized(auth, env.SYNC_TOKEN);
     const limited = authorized(auth, env.LIMITED_SYNC_TOKEN);
-    if (owner === limited) return respond({error: 'unauthorized'}, 401);
-    // Table names come exclusively from the authenticated role, never from the request.
-    const records = owner ? 'sync_records' : 'limited_records';
-    const revision = owner ? 'sync_revision' : 'limited_revision';
+    const extra = authorized(auth, env.EXTRA_SYNC_TOKEN);
+    if (Number(owner) + Number(limited) + Number(extra) !== 1) return respond({error: 'unauthorized'}, 401);
+    // Table names come exclusively from the authenticated account, never from the request.
+    const prefix = owner ? 'sync' : limited ? 'limited' : 'extra';
+    const records = `${prefix}_records`;
+    const revision = `${prefix}_revision`;
     if (request.method === 'GET') {
       const since = Number(url.searchParams.get('since') ?? '0');
       if (!Number.isSafeInteger(since) || since < 0) return respond({error: 'invalid version'}, 400);
