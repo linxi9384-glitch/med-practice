@@ -19,7 +19,7 @@ async function onlineTime(request, env, account, respond) {
       'SELECT account, SUM(CASE WHEN day = ? THEN milliseconds ELSE 0 END) AS today, SUM(milliseconds) AS total FROM online_time GROUP BY account'
     ).bind(day).all();
     const byAccount = new Map(results.map(row => [row.account, row]));
-    return respond({day, rows: rankAccounts.map(([key, label, id]) => ({
+    return respond({day, reminderCooldown: account === 'sync' ? 0 : reminderWindow, rows: rankAccounts.map(([key, label, id]) => ({
       id, label, self: key === account, today: Math.floor((byAccount.get(key)?.today ?? 0) / 1000),
       total: Math.floor((byAccount.get(key)?.total ?? 0) / 1000),
     }))});
@@ -52,12 +52,22 @@ async function onlineTime(request, env, account, respond) {
 
 async function reminders(request, env, account, respond) {
   const now = Date.now();
+  const cutoff = now - reminderWindow;
   if (request.method === 'GET') {
-    const {results} = await env.DB.prepare(
+    const after = Number(new URL(request.url).searchParams.get('after') ?? '0');
+    if (!Number.isSafeInteger(after) || after < 0) return respond({error: 'invalid cursor'}, 400);
+    const regular = env.DB.prepare(
       'SELECT id, sender FROM reminders WHERE recipient = ? AND sent_at > ? ORDER BY sent_at, sender'
-    ).bind(account, now - reminderWindow).all();
+    ).bind(account, cutoff);
+    const burst = env.DB.prepare(
+      'SELECT MAX(seq) AS cursor, COUNT(*) AS count FROM owner_reminders WHERE recipient = ? AND sent_at > ? AND seq > ?'
+    ).bind(account, cutoff, after);
+    const [regularResult, burstResult] = await env.DB.batch([regular, burst]);
     const labels = new Map(rankAccounts.map(([key, label]) => [key, label]));
-    return respond({rows: results.map(({id, sender}) => ({id, from: labels.get(sender)}))});
+    const rows = regularResult.results.map(({id, sender}) => ({id, from: labels.get(sender)}));
+    const {cursor, count} = burstResult.results[0];
+    if (count) rows.push({id: `owner:${cursor}`, from: labels.get('sync'), cursor, count});
+    return respond({rows});
   }
   if (request.method !== 'POST') return respond({error: 'method'}, 405);
   let body;
@@ -65,9 +75,17 @@ async function reminders(request, env, account, respond) {
   const recipient = rankAccounts.find(([, , id]) => id === body?.to)?.[0];
   if (!recipient || recipient === account || typeof body.id !== 'string' || !reminderId.test(body.id))
     return respond({error: 'invalid reminder'}, 400);
+  if (account === 'sync') {
+    // Keep each click for the next poll, and ignore retries of the same request.
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM owner_reminders WHERE sent_at <= ?').bind(cutoff),
+      env.DB.prepare('INSERT OR IGNORE INTO owner_reminders (recipient, id, sent_at) VALUES (?, ?, ?)').bind(recipient, body.id, now),
+    ]);
+    return respond({ok: true, cooldown: 0});
+  }
   const write = env.DB.prepare(`INSERT INTO reminders (sender, recipient, id, sent_at) VALUES (?, ?, ?, ?)
     ON CONFLICT (sender, recipient) DO UPDATE SET id = excluded.id, sent_at = excluded.sent_at
-      WHERE reminders.sent_at <= ? AND reminders.id <> excluded.id`).bind(account, recipient, body.id, now, now - reminderWindow);
+      WHERE reminders.sent_at <= ? AND reminders.id <> excluded.id`).bind(account, recipient, body.id, now, cutoff);
   const read = env.DB.prepare('SELECT id, sent_at FROM reminders WHERE sender = ? AND recipient = ?').bind(account, recipient);
   const [, current] = await env.DB.batch([write, read]);
   const latest = current.results[0];

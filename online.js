@@ -58,17 +58,23 @@ async function checkReminders(periodic=false){
  reminderPollAt=now
  reminderPolling=true
  try{
-  const {rows}=await requestSync('GET','',undefined,'reminders')
-  if(!rows.length||!canReceiveReminder())return
   const key='medSeenReminders'+account.suffix
+  const cursorKey='medReminderCursor'+account.suffix
+  const cursor=()=>Number(store.getItem(cursorKey))||0
+  const {rows}=await requestSync('GET',`?after=${cursor()}`,undefined,'reminders')
+  if(!rows.length||!canReceiveReminder())return
   let seen=[]
   try{seen=JSON.parse(store.getItem(key))||[]}catch{}
   const itemKey=row=>`${row.from}:${row.id}`
-  const fresh=rows.filter(row=>!seen.includes(itemKey(row)))
+  const after=cursor(), fresh=rows.filter(row=>row.cursor?row.cursor>after:!seen.includes(itemKey(row)))
   if(!fresh.length)return
-  store.setItem(key,JSON.stringify([...seen,...fresh.map(itemKey)].slice(-8)))
+  store.setItem(key,JSON.stringify([...seen,...fresh.filter(row=>!row.cursor).map(itemKey)].slice(-8)))
+  store.setItem(cursorKey,Math.max(after,...fresh.map(row=>row.cursor||0)))
+  const counts=new Map()
+  for(const row of fresh)counts.set(row.from,(counts.get(row.from)||0)+(row.count||1))
+  const labels=[...counts].map(([name,count])=>count>1?`${name}（${count} 次）`:name).join('、')
   hideReminder()
-  document.getElementById('reminder-toast').textContent=`${fresh.map(row=>row.from).join('、')} 提醒你：别卷了，休息一下吧！`
+  document.getElementById('reminder-toast').textContent=`${labels} 提醒你：别卷了，休息一下吧！`
   reminderToastTimer=setTimeout(hideReminder,6500)
  }catch{}finally{reminderPolling=false}
 }
@@ -101,12 +107,15 @@ async function sendReminder(button){
  const to=button.dataset.reminderTo, recipient=boardData?.rows.find(row=>row.id===to&&!row.self)
  if(!recipient||(reminderCooldowns.get(to)||0)>performance.now())return
  const notice=document.getElementById('rank-notice')
- reminderCooldowns.set(to,Infinity)
+ if(boardData.reminderCooldown!==0)reminderCooldowns.set(to,Infinity)
+ notice.textContent=`正在提醒 ${recipient.label}…`
  updateReminderButtons()
  try{
   const {cooldown}=await requestSync('POST','',{to,id:crypto.randomUUID()},'reminders')
-  reminderCooldowns.set(to,performance.now()+cooldown)
-  setTimeout(updateReminderButtons,cooldown+50)
+  if(cooldown>0){
+   reminderCooldowns.set(to,performance.now()+cooldown)
+   setTimeout(updateReminderButtons,cooldown+50)
+  }else reminderCooldowns.delete(to)
   notice.textContent=`已提醒 ${recipient.label}。`
  }catch(error){
   reminderCooldowns.delete(to)
