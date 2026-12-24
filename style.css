@@ -60,9 +60,15 @@ input, select, textarea {
 .rank-table thead th { color:#435c65 }
 .rank-table .rank-self { background:#effbf7 }
 .rank-table th small { margin-inline-start:6px; color:var(--green) }
+.rank-remind { padding-inline:8px; white-space:nowrap; font-size:.875rem; background:#e1f6ef; color:#076c5c }
+.rank-card .rank-help { margin:12px 0 0 }
+#rank-notice { min-height:1.5em; margin-top:4px; color:var(--green); font-size:.875rem }
+#reminder-toast { position:fixed; z-index:5; top:calc(12px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 24px); pointer-events:none; text-align:center; overflow-wrap:anywhere }
+#reminder-toast:not(:empty) { background:#164640; color:white; padding:10px 16px; border-radius:14px; box-shadow:0 5px 22px #182f3640 }
 @media (max-width:580px) {
  .rank-table th,.rank-table td { padding:9px 4px; font-size:.875rem }
  .rank-table th small { display:block; margin:0 }
+ .rank-remind { padding-inline:5px }
 }
 @media (min-width:721px) and (max-width:900px) {
  header nav { gap:3px }

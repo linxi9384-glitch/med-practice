@@ -1,6 +1,8 @@
 const onlineInterval=15_000
 let onlineSince=0, onlineTimer, onlinePending=Promise.resolve(), onlineClock=0
 let boardMode='today', boardData, boardSequence=0
+const reminderInterval=5_000, reminderCooldowns=new Map()
+let reminderPollAt=-Infinity, reminderPolling=false, reminderToastTimer
 
 function sendOnlineTime(){
  const start=onlineSince, end=Date.now(), elapsed=performance.now()-onlineClock
@@ -15,6 +17,7 @@ function pauseOnlineTime(){
  sendOnlineTime()
  onlineSince=0
  clearInterval(onlineTimer)
+ hideReminder()
 }
 
 function resumeOnlineTime(){
@@ -26,16 +29,48 @@ function resumeOnlineTime(){
   sendOnlineTime()
   if(page==='rank'&&document.querySelector('#rank-content'))readLeaderboard()
  },onlineInterval)
+ checkReminders()
 }
 
 function startOnlineTime(){
  if(!syncAuth||!syncEndpoints.length)return
  resumeOnlineTime()
+ setInterval(()=>checkReminders(true),reminderInterval)
  document.addEventListener('visibilitychange',()=>document.hidden?pauseOnlineTime():resumeOnlineTime())
  window.addEventListener('pagehide',pauseOnlineTime)
  window.addEventListener('pageshow',resumeOnlineTime)
  window.addEventListener('offline',pauseOnlineTime)
  window.addEventListener('online',resumeOnlineTime)
+}
+
+function hideReminder(){
+ clearTimeout(reminderToastTimer)
+ document.getElementById('reminder-toast').textContent=''
+}
+
+function canReceiveReminder(){
+ return syncAuth&&syncEndpoints.length&&navigator.onLine&&!document.hidden&&!root.inert&&root.querySelector('.quiz')
+}
+
+async function checkReminders(periodic=false){
+ const now=performance.now()
+ if(!canReceiveReminder()||reminderPolling||(!periodic&&now-reminderPollAt<reminderInterval))return
+ reminderPollAt=now
+ reminderPolling=true
+ try{
+  const {rows}=await requestSync('GET','',undefined,'reminders')
+  if(!rows.length||!canReceiveReminder())return
+  const key='medSeenReminders'+account.suffix
+  let seen=[]
+  try{seen=JSON.parse(store.getItem(key))||[]}catch{}
+  const itemKey=row=>`${row.from}:${row.id}`
+  const fresh=rows.filter(row=>!seen.includes(itemKey(row)))
+  if(!fresh.length)return
+  store.setItem(key,JSON.stringify([...seen,...fresh.map(itemKey)].slice(-8)))
+  hideReminder()
+  document.getElementById('reminder-toast').textContent=`${fresh.map(row=>row.from).join('、')} 提醒你：别卷了，休息一下吧！`
+  reminderToastTimer=setTimeout(hideReminder,6500)
+ }catch{}finally{reminderPolling=false}
 }
 
 function onlineDuration(seconds){
@@ -48,8 +83,35 @@ function renderLeaderboard(){
  if(!box||!boardData)return
  const rows=boardData.rows.slice().sort((a,b)=>b[boardMode]-a[boardMode]||a.label.localeCompare(b.label))
  box.innerHTML=`<table class="rank-table"><caption>${boardMode==='today'?'按今日在线排序':'按累计在线排序'} · ${esc(boardData.day)}</caption>
- <thead><tr><th scope="col">排名</th><th scope="col">账号</th><th scope="col">今日在线</th><th scope="col">累计在线</th></tr></thead>
- <tbody>${rows.map((row,i)=>`<tr class="${row.self?'rank-self':''}"><td>${i+1}</td><th scope="row">${esc(row.label)}${row.self?'<small>你</small>':''}</th><td>${onlineDuration(row.today)}</td><td>${onlineDuration(row.total)}</td></tr>`).join('')}</tbody></table>`
+ <thead><tr><th scope="col">排名</th><th scope="col">账号</th><th scope="col">今日在线</th><th scope="col">累计在线</th><th scope="col">互动</th></tr></thead>
+ <tbody>${rows.map((row,i)=>`<tr class="${row.self?'rank-self':''}"><td>${i+1}</td><th scope="row">${esc(row.label)}${row.self?'<small>你</small>':''}</th><td>${onlineDuration(row.today)}</td><td>${onlineDuration(row.total)}</td><td>${!row.self&&/^r\d+$/.test(row.id)?btn('别卷了','sendReminder(this)','rank-remind',`data-reminder-to="${row.id}"`):'—'}</td></tr>`).join('')}</tbody></table>`
+ updateReminderButtons()
+}
+
+function updateReminderButtons(){
+ const now=performance.now()
+ for(const button of document.querySelectorAll('[data-reminder-to]')){
+  const until=reminderCooldowns.get(button.dataset.reminderTo)||0
+  button.disabled=until>now
+  button.textContent=until===Infinity?'发送中…':button.disabled?'已提醒':'别卷了'
+ }
+}
+
+async function sendReminder(button){
+ const to=button.dataset.reminderTo, recipient=boardData?.rows.find(row=>row.id===to&&!row.self)
+ if(!recipient||(reminderCooldowns.get(to)||0)>performance.now())return
+ const notice=document.getElementById('rank-notice')
+ reminderCooldowns.set(to,Infinity)
+ updateReminderButtons()
+ try{
+  const {cooldown}=await requestSync('POST','',{to,id:crypto.randomUUID()},'reminders')
+  reminderCooldowns.set(to,performance.now()+cooldown)
+  setTimeout(updateReminderButtons,cooldown+50)
+  notice.textContent=`已提醒 ${recipient.label}。`
+ }catch(error){
+  reminderCooldowns.delete(to)
+  notice.textContent=error.status===429?'刚提醒过对方，等一分钟再试。':'提醒没发出去，请稍后重试。'
+ }finally{updateReminderButtons()}
 }
 
 function selectLeaderboard(mode){
@@ -82,6 +144,8 @@ function leaderboard(box){
  boardData=null
  box.innerHTML=`<section class="rank-card"><h1>在线排行榜</h1><p>仅统计登录后网页在前台、网络可用的时间。每日按北京时间零点切换，累计从此功能上线开始。</p>
  <div class="line rank-actions">${[['today','今日排名'],['total','累计排名']].map(([key,title])=>btn(title,`selectLeaderboard('${key}')`,boardMode===key?'active':'',`data-rank-mode="${key}" aria-pressed="${boardMode===key}"`)).join('')}${btn('刷新','readLeaderboard()','link')}</div>
- <div id="rank-content"><p role="status">正在读取排行榜…</p></div></section>`
+ <div id="rank-content"><p role="status">正在读取排行榜…</p></div>
+ <p class="rank-help">点「别卷了」提醒对方休息。提醒会在对方做题或背题时弹出，1 分钟内有效。</p>
+ <div id="rank-notice" role="status"></div></section>`
  readLeaderboard()
 }

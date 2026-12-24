@@ -193,7 +193,7 @@ function typeRow(g,i){
  ${btn(icon('book')+(bookmark?`续背 ${bookmark.i+1}/${g.length}`:'背题'),`study(groups[${i}])`,'active',`aria-label="${type}背题"`)}</div>`
 }
 const nav=['练习','错题本','收藏','记录','排行榜'],modes=['章节练习','题型专项','模拟考试']
-function home(next='home',sub=s){if(!subjects.includes(sub))return;page=next;applySyncProgress();s=p.s=sub
+function home(next='home',sub=s){if(!subjects.includes(sub))return;hideReminder();page=next;applySyncProgress();s=p.s=sub
  const a=only()
  if(s===1)refreshPharmProgress(a)
  migratePractice(a)
@@ -285,7 +285,7 @@ const resumablePractice=()=>r===p.seq?.[s]||Object.values(p.runs).includes(r)
 function quiz(top=true){save();const q=current(),id=q.id,ans=r.answers[id]||'',reveal=r.study||r.submitted||r.show[id],score=r.scores[id],last=r.i===r.ids.length-1,uncertain=ungraded(q)
 root.innerHTML=`<section class="quiz"><div class="line">${btn('‹ 返回','home()')}<b>${esc(r.title)}　${r.i+1} / ${r.ids.length}</b>${btn(icon('star'),`p.stars['${id}']=!p.stars['${id}'];quiz(false)`,p.stars[id]?'gold':'','aria-label="收藏题目"')}</div><progress value="${r.i+1}" max="${r.ids.length}"></progress><div class="sync-bar">${syncButton()}</div><article><small>${q.t}　·　${questionLocation(q)}${uncertain?' · 答案待核实，不计分':''}</small><div class="stem">${rich(q.b)}</div>${q.o.length?q.o.map((o,i)=>{let k=letters[i],selected=ans.includes(k);return btn(`<i>${q.labels?.[i]??k}</i><span>${rich(o)}</span>`, `pick('${k}')`,'option '+(reveal&&q.k.includes(k)?'yes':selected?reveal&&!uncertain?'no':'active':''),`aria-pressed="${selected}" ${reveal?'disabled':''}`)}).join(''):r.study?'':`<textarea placeholder="写下你的答案，也可以先口述" oninput="r.answers[current().id]=this.value;save()" ${reveal?'readonly':''}>${esc(ans)}</textarea>`}
 ${reveal?`<aside><b>${score===undefined?'':score?'回答正确 · ':'回答错误 · '}${q.src}</b><div>${rich(q.a)}</div>${!r.study&&!q.k&&!uncertain&&score===undefined?btn('未掌握','grade(false)')+btn('答对了','grade(true)','primary'):''}</aside>`:!r.exam?btn(q.k?'确认答案':'查看参考答案',q.k?'grade()':`r.show[current().id]=true;quiz(false)`,'primary',q.k&&!ans?'disabled':''): ''}${q.s===4||r.exam&&!r.submitted?'':`<details class="builtin" ${reveal?'open':''}><summary>${reveal?'本题解析':'查看内置解析'}</summary><div>${esc(q.note).replace(/ ([②③④])/g,'<br>$1')}</div></details><div id="ai"></div>`}</article>
-<details><summary>${r.study?'背题目录':'答题卡'}</summary>${r.ids.map((x,i)=>btn(i+1,`jump(${i})`,x in r.scores?r.scores[x]?'yes':'no':r.answers[x]?'active':'')).join('')}</details><footer>${btn('上一题','jump(r.i-1)','',r.i?'':'disabled')}${r.study?btn('回到首题','jump(0)'):r.exam?(last?'':btn(r.submitted?'查看结果':'交卷','finish()')):btn(resumablePractice()?'保存退出':'结束复习','home()')}${last&&r.study?btn('完成背题','delete p.study[r.studyKey??s];home()','primary'):btn(last?(r.exam&&!r.submitted?'交卷':'查看结果'):'下一题',last?'finish()':'jump(r.i+1)','primary')}</footer></section>`;aiPanel(q);if(top)scrollTo(0,0)}
+<details><summary>${r.study?'背题目录':'答题卡'}</summary>${r.ids.map((x,i)=>btn(i+1,`jump(${i})`,x in r.scores?r.scores[x]?'yes':'no':r.answers[x]?'active':'')).join('')}</details><footer>${btn('上一题','jump(r.i-1)','',r.i?'':'disabled')}${r.study?btn('回到首题','jump(0)'):r.exam?(last?'':btn(r.submitted?'查看结果':'交卷','finish()')):btn(resumablePractice()?'保存退出':'结束复习','home()')}${last&&r.study?btn('完成背题','delete p.study[r.studyKey??s];home()','primary'):btn(last?(r.exam&&!r.submitted?'交卷':'查看结果'):'下一题',last?'finish()':'jump(r.i+1)','primary')}</footer></section>`;aiPanel(q);if(top)scrollTo(0,0);checkReminders()}
 function jump(i){r.i=i;quiz()}
 function pick(k){const q=current(),a=r.answers[q.id]||'';r.answers[q.id]=q.t==='多选题'?(a.includes(k)?a.replace(k,''):[...a,k].sort().join('')):k;quiz(false)}
 function grade(ok){const q=current();if(ungraded(q))return;r.show[q.id]=true;p.marks[q.id]=r.scores[q.id]=ok??(r.answers[q.id]===q.k);quiz(false)}
@@ -294,6 +294,7 @@ function finish(){
  for(const x of r.ids)if(index[x].k)p.marks[x]=r.scores[x]=r.answers[x]===index[x].k;r.submitted=true;save()}
  const pending=r.ids.filter(x=>!(x in r.scores)&&!ungraded(index[x])),good=Object.values(r.scores).filter(Boolean).length,total=Object.keys(r.scores).length
  const exit=r.exam?btn('完成并保存记录','complete()','primary'):pending.length?btn(resumablePractice()?'保存进度并返回':'返回','home()','link'):btn('完成练习','complete()','primary')
+ hideReminder()
  root.innerHTML=`<section><article><h1>${esc(r.title)} · 答题结果</h1><p>已判 ${total} 题，答对 ${good} 题，未判 ${pending.length} 题</p>${pending.length?btn(r.submitted?'去自评':'继续作答',`jump(${r.ids.indexOf(pending[0])})`,'primary'):''}${exit}<p>点题号查看详情，绿色为答对，红色为答错。</p>${r.ids.map((x,i)=>btn(i+1,`jump(${i})`,x in r.scores?r.scores[x]?'yes':'no':'')).join('')}</article></section>`;scrollTo(0,0)}
 function complete(){
  if(r.exam){

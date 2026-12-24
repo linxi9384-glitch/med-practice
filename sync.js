@@ -173,7 +173,7 @@ async function requestSync(method, suffix = '', rows, resource = 'state', keepal
       activeSyncEndpoint = endpoint;
       return data;
     } catch (error) {
-      if (error.status === 400 || error.status === 413) throw error;
+      if (error.status === 400 || error.status === 413 || (resource === 'reminders' && error.status === 429)) throw error;
       if (!failure || error instanceof SyncHttpError) failure = error;
     } finally {
       clearTimeout(timeout);

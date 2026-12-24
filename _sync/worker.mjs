@@ -6,8 +6,10 @@ const dayMs = 86_400_000;
 const chinaOffset = 8 * 3_600_000;
 const dayNumber = time => Math.floor((time + chinaOffset) / dayMs);
 const dayLabel = day => new Date(day * dayMs).toISOString().slice(0, 10);
-// Only masked labels leave the worker. A fixed mask length hides username length.
-const rankAccounts = [['sync', 'b***'], ['limited', 's***'], ['extra', 'f***']];
+// Public IDs route reminders without exposing account keys or unmasked names.
+const rankAccounts = [['sync', 'b***', 'r1'], ['limited', 's***', 'r2'], ['extra', 'f***', 'r3']];
+const reminderWindow = 60_000;
+const reminderId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 async function onlineTime(request, env, account, respond) {
   const now = Date.now();
@@ -17,8 +19,8 @@ async function onlineTime(request, env, account, respond) {
       'SELECT account, SUM(CASE WHEN day = ? THEN milliseconds ELSE 0 END) AS today, SUM(milliseconds) AS total FROM online_time GROUP BY account'
     ).bind(day).all();
     const byAccount = new Map(results.map(row => [row.account, row]));
-    return respond({day, rows: rankAccounts.map(([key, label]) => ({
-      label, self: key === account, today: Math.floor((byAccount.get(key)?.today ?? 0) / 1000),
+    return respond({day, rows: rankAccounts.map(([key, label, id]) => ({
+      id, label, self: key === account, today: Math.floor((byAccount.get(key)?.today ?? 0) / 1000),
       total: Math.floor((byAccount.get(key)?.total ?? 0) / 1000),
     }))});
   }
@@ -46,6 +48,32 @@ async function onlineTime(request, env, account, respond) {
   }
   await env.DB.batch(writes);
   return respond({ok: true});
+}
+
+async function reminders(request, env, account, respond) {
+  const now = Date.now();
+  if (request.method === 'GET') {
+    const {results} = await env.DB.prepare(
+      'SELECT id, sender FROM reminders WHERE recipient = ? AND sent_at > ? ORDER BY sent_at, sender'
+    ).bind(account, now - reminderWindow).all();
+    const labels = new Map(rankAccounts.map(([key, label]) => [key, label]));
+    return respond({rows: results.map(({id, sender}) => ({id, from: labels.get(sender)}))});
+  }
+  if (request.method !== 'POST') return respond({error: 'method'}, 405);
+  let body;
+  try { body = await parseBody(request, 128); } catch { return respond({error: 'invalid JSON'}, 400); }
+  const recipient = rankAccounts.find(([, , id]) => id === body?.to)?.[0];
+  if (!recipient || recipient === account || typeof body.id !== 'string' || !reminderId.test(body.id))
+    return respond({error: 'invalid reminder'}, 400);
+  const write = env.DB.prepare(`INSERT INTO reminders (sender, recipient, id, sent_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT (sender, recipient) DO UPDATE SET id = excluded.id, sent_at = excluded.sent_at
+      WHERE reminders.sent_at <= ? AND reminders.id <> excluded.id`).bind(account, recipient, body.id, now, now - reminderWindow);
+  const read = env.DB.prepare('SELECT id, sent_at FROM reminders WHERE sender = ? AND recipient = ?').bind(account, recipient);
+  const [, current] = await env.DB.batch([write, read]);
+  const latest = current.results[0];
+  // A retry through the other endpoint uses the same ID and does not resend.
+  if (latest.id !== body.id) return respond({error: 'cooldown'}, 429);
+  return respond({ok: true, cooldown: Math.max(0, latest.sent_at + reminderWindow - now)});
 }
 
 function authorized(value, expected) {
@@ -79,7 +107,7 @@ export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin');
     const url = new URL(request.url);
-    if (origin !== env.SITE_ORIGIN || !['/state', '/online'].includes(url.pathname)) return new Response(null, {status: 404});
+    if (origin !== env.SITE_ORIGIN || !['/state', '/online', '/reminders'].includes(url.pathname)) return new Response(null, {status: 404});
     const headers = {
       'Access-Control-Allow-Origin': env.SITE_ORIGIN,
       'Access-Control-Allow-Methods': 'GET, PATCH, POST, OPTIONS',
@@ -97,6 +125,7 @@ export default {
     // Table names come exclusively from the authenticated account, never from the request.
     const prefix = owner ? 'sync' : limited ? 'limited' : 'extra';
     if (url.pathname === '/online') return onlineTime(request, env, prefix, respond);
+    if (url.pathname === '/reminders') return reminders(request, env, prefix, respond);
     const records = `${prefix}_records`;
     const revision = `${prefix}_revision`;
     if (request.method === 'GET') {
