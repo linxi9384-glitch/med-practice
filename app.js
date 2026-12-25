@@ -3,8 +3,8 @@ let bank,pics,index,p,s,progressKey,subjects,limitedAccount,r,page='home',mode='
 let account
 const banks=[
  {url:'limited.bin?v=11',key:'medLimitedKey',progress:'medLimitedProgress',suffix:'-limited',limited:true},
- {url:'bank.bin?v=22',key:'medKey',progress:'medProgress',suffix:''},
- {url:'full-extra.bin?v=22',key:'medExtraKey',progress:'medExtraProgress',suffix:'-extra'}
+ {url:'bank.bin?v=23',key:'medKey',progress:'medProgress',suffix:''},
+ {url:'full-extra.bin?v=23',key:'medExtraKey',progress:'medExtraProgress',suffix:'-extra'}
 ]
 const savedAccount=()=>banks.find(entry=>store[entry.key])
 const clearAccount=()=>{for(const entry of banks)delete store[entry.key]}
