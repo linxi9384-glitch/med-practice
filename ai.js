@@ -56,7 +56,7 @@ function aiPanel(q){
  if(limitedAccount||q.s===4)return
  const panel=document.querySelector('#ai');if(!panel||current().id!==q.id)return
  const id=q.id,answer=(r.study||r.submitted||r.show[id]||requested.get(r)===id)&&cache.get(id)
- panel.innerHTML=`<div class="line">${btn(busy.has(id)?'正在解析…':answer?'重新请求深度解析':cache.has(id)?'查看已有深度解析':'实时 AI 深度解析','explain(current())','link',busy.has(id)?'disabled':'')}${btn('AI 设置','settings()','link')}</div><small>${esc(failures.get(id)||'内置解析免费，实时请求会使用你的 API 额度')}</small><div class="explanation">${esc(answer||'')}</div>`
+ panel.innerHTML=`<div class="line">${btn(busy.has(id)?'正在解析…':answer?'重新请求深度解析':cache.has(id)?'查看已有深度解析':'实时 AI 深度解析','explain(current())','link',busy.has(id)?'disabled':'')}${btn('AI 设置','settings()','link')}</div><small>${esc(failures.get(id)||(q.note?'内置解析免费，实时请求会使用你的 API 额度':'实时请求会使用你的 API 额度'))}</small><div class="explanation">${esc(answer||'')}</div>`
 }
 async function explain(q){
  if(limitedAccount||q.s===4)return
