@@ -3,8 +3,8 @@ let bank,pics,index,p,s,progressKey,subjects,limitedAccount,r,page='home',mode='
 let account
 const banks=[
  {url:'limited.bin?v=11',key:'medLimitedKey',progress:'medLimitedProgress',suffix:'-limited',limited:true},
- {url:'bank.bin?v=23',key:'medKey',progress:'medProgress',suffix:''},
- {url:'full-extra.bin?v=23',key:'medExtraKey',progress:'medExtraProgress',suffix:'-extra'}
+ {url:'bank.bin?v=25',key:'medKey',progress:'medProgress',suffix:''},
+ {url:'full-extra.bin?v=25',key:'medExtraKey',progress:'medExtraProgress',suffix:'-extra'}
 ]
 const savedAccount=()=>banks.find(entry=>store[entry.key])
 const clearAccount=()=>{for(const entry of banks)delete store[entry.key]}
@@ -134,7 +134,21 @@ function chapterStatus(g){
  const run=p.runs[chapterRunKey(g[0])]
  return `<small class="chapter-status">${done(g)} / ${g.length} 题${run?`<br><b>${runLabel(run)}</b>`:''}</small>`
 }
+function reconcileA2Drafts(a2){
+ if(!a2)return
+ const isActive=id=>index[id]?.special==='a2'
+ for(const [drafts,key] of [[p.runs,typeRunKey(a2)],[p.study,typeKey(a2)]]){
+  const run=drafts?.[key]
+  if(!run||run.ids.every(isActive))continue
+  const ids=run.ids.filter(isActive)
+  if(!ids.length){delete drafts[key];continue}
+  const focus=run.ids.slice(run.i).find(isActive)||ids.at(-1)
+  const restrict=values=>Object.fromEntries(Object.entries(values).filter(([id])=>isActive(id)))
+  drafts[key]={...run,ids,i:ids.indexOf(focus),answers:restrict(run.answers),scores:restrict(run.scores),show:restrict(run.show)}
+ }
+}
 function refreshPharmProgress(items){
+ reconcileA2Drafts(items.find(q=>q.special==='a2'))
  const sessions=[p.runs[1],p.seq?.[1],p.study?.[1],...unique(items.map(typeKey)).map(key=>p.study?.[key])].filter(Boolean)
  for(const q of items.filter(q=>q.alias)){
   const old=q.alias.id,id=q.id
@@ -201,7 +215,7 @@ function typeRow(g,i){
  const type=esc(practiceLabel(g[0])), bookmark=p.study?.[typeKey(g[0])], run=p.runs[typeRunKey(g[0])]
  return `<div class="type-row"><span>${type}<small>已练 ${done(g)} / ${g.length} 题</small></span>
  ${btn(run?'续做':'练题',`openType(groups[${i}])`,'type-practice',`aria-label="${type}练题"`)}
- ${btn(icon('book')+(bookmark?`续背 ${bookmark.i+1}/${g.length}`:'背题'),`study(groups[${i}])`,'active',`aria-label="${type}背题"`)}</div>`
+ ${btn(icon('book')+(bookmark?`续背 ${bookmark.i+1}/${bookmark.ids.length}`:'背题'),`study(groups[${i}])`,'active',`aria-label="${type}背题"`)}</div>`
 }
 const nav=['练习','错题本','收藏','记录','排行榜'],modes=['章节练习','题型专项','模拟考试']
 function home(next='home',sub=s){if(!subjects.includes(sub))return;hideReminder();page=next;applySyncProgress();s=p.s=sub
