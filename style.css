@@ -23,6 +23,7 @@ input, select, textarea {
 .type-row small { display:block; margin-top:3px }
 .type-practice { border:1px solid var(--edge); color:var(--green) }
 .type-row .active { width:156px; white-space:nowrap }
+.type-random { flex:none; gap:5px; padding-inline:9px; background:#eef8f5; color:#076c5c; white-space:nowrap }
 @media(max-width:820px){
   .subjects button,.subjects .active { padding-inline:6px }
 }
@@ -50,16 +51,11 @@ input, select, textarea {
 .brand img { width:34px; height:34px; flex:none; margin:0; border-radius:9px }
 .chapter-status { text-align:right; white-space:nowrap }
 .chapter-status b { color:var(--green); font-weight:650 }
-.chapter-row { display:flex; align-items:center; gap:8px; padding-inline-end:12px }
-.chapter-row:not(:last-child) { border-bottom:1px solid var(--edge) }
-.chapter-row .row { flex:1; min-width:0; border:0 }
-.chapter-random { flex:none; gap:5px; padding-inline:9px; background:#e1f6ef; color:#076c5c; white-space:nowrap; font-size:.875rem }
-.chapter-random svg { width:16px }
 .random-round { display:block; margin-top:3px }
 @media(max-width:440px) {
- .chapter-row { gap:3px; padding-inline-end:7px }
- .chapter-row .row>svg,.chapter-random svg { display:none }
- .chapter-random { padding-inline:7px }
+ .type-row { display:grid; grid-template-columns:1fr 1fr minmax(0,1.4fr); row-gap:8px }
+ .type-row>span { grid-column:1/-1 }
+ .type-row .active { width:auto }
 }
 .rank-card { width:100%; margin:14px 0; padding:clamp(14px,4vw,28px); background:white; border:1px solid var(--edge); border-radius:18px }
 .rank-card p { margin:8px 0 14px }

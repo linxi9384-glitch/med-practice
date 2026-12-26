@@ -104,7 +104,7 @@ function chapterRunKey(q){
  return `2${q.s}${String(hash>>>0).padStart(10,'0')}`
 }
 const randomSubjectKey=()=>4000+s
-const randomChapterKey=q=>'5'+chapterRunKey(q).slice(1)
+const randomTypeKey=q=>6000+q.s*100+studyTypes[practiceType(q)]
 function chapterGroups(items){
  return s===1?pharmChapters(items):unique(items.map(chapterName)).map(name=>items.filter(q=>chapterName(q)===name))
 }
@@ -137,7 +137,7 @@ function chapterStatus(g){
 function reconcileA2Drafts(a2){
  if(!a2)return
  const isActive=id=>index[id]?.special==='a2'
- for(const [drafts,key] of [[p.runs,typeRunKey(a2)],[p.study,typeKey(a2)]]){
+ for(const [drafts,key] of [[p.runs,typeRunKey(a2)],[p.runs,randomTypeKey(a2)],[p.study,typeKey(a2)]]){
   const run=drafts?.[key]
   if(!run||run.ids.every(isActive))continue
   const ids=run.ids.filter(isActive)
@@ -194,7 +194,7 @@ function textbookRow(g,i){
  const [n,title,paperPage]=g[0].book
  const heading=!paperPage&&groups[i-1]?.[0].book[2]?'<p class="chapter-heading">补充专题</p>':''
  const detail=paperPage?`<small>教材第 ${paperPage} 页</small>`:''
- return heading+chapterActions(g,i,title,`<i>${paperPage?String(n).padStart(2,'0'):'补'}</i><span>${esc(title)}${detail}</span>`)
+ return heading+btn(`<i>${paperPage?String(n).padStart(2,'0'):'补'}</i><span>${esc(title)}${detail}</span>${chapterStatus(g)}${icon('right')}`,`openChapter(groups[${i}])`,'row')
 }
 function chapterRow(g,i){
  if(s===1)return textbookRow(g,i)
@@ -203,18 +203,14 @@ function chapterRow(g,i){
  let title=g[0].c
  if(s===2)title=title.split('章')[0]+'章'
  if(s===4)title=title.replace(/^第[一二三四五六七八九十]+章\s*/,'')
- return chapterActions(g,i,title,`<i>${badge}</i><span>${esc(title)}</span>`)
-}
-function chapterActions(g,i,title,label){
- const random=p.runs[randomChapterKey(g[0])]
- const action=random?'继续随机':'随机刷题'
- return `<div class="chapter-row">${btn(label+chapterStatus(g)+icon('right'),`openChapter(groups[${i}])`,'row')}
- ${btn(icon('shuffle')+(random?'续刷':'随机'),`openRandom(groups[${i}])`,'chapter-random',`aria-label="${action}：${esc(title).replaceAll('"','&quot;')}"`)}</div>`
+ return btn(`<i>${badge}</i><span>${esc(title)}</span>${chapterStatus(g)}${icon('right')}`,`openChapter(groups[${i}])`,'row')
 }
 function typeRow(g,i){
- const type=esc(practiceLabel(g[0])), bookmark=p.study?.[typeKey(g[0])], run=p.runs[typeRunKey(g[0])]
+ const q=g[0],type=esc(practiceLabel(q)),bookmark=p.study?.[typeKey(q)],run=p.runs[typeRunKey(q)]
+ const random=p.runs[randomTypeKey(q)]
  return `<div class="type-row"><span>${type}<small>已练 ${done(g)} / ${g.length} 题</small></span>
  ${btn(run?'续做':'练题',`openType(groups[${i}])`,'type-practice',`aria-label="${type}练题"`)}
+ ${btn(icon('shuffle')+(random?'续刷':'随机'),`openRandom(groups[${i}])`,'type-random',`aria-label="${type}${random?'继续随机':'随机刷题'}"`)}
  ${btn(icon('book')+(bookmark?`续背 ${bookmark.i+1}/${bookmark.ids.length}`:'背题'),`study(groups[${i}])`,'active',`aria-label="${type}背题"`)}</div>`
 }
 const nav=['练习','错题本','收藏','记录','排行榜'],modes=['章节练习','题型专项','模拟考试']
@@ -237,10 +233,10 @@ function home(next='home',sub=s){if(!subjects.includes(sub))return;hideReminder(
  const random=btn(icon('shuffle')+(p.runs[randomSubjectKey()]?'继续全科随机':'全科随机刷题'),'openRandom()','link')
  if(s===1&&field==='c'){
   el.innerHTML=`<div class="line"><h2>教材章节 <small>${groups.filter(g=>g[0].book[2]).length}</small></h2>${random}</div>
-  <p>按人卫版《药理学》第 10 版排列。点每章右侧的「随机」，刷完一轮会重新洗牌。</p><div class="rows">${groups.map(chapterRow).join('')}</div>`
+  <p>按人卫版《药理学》第 10 版排列。各章独立保存进度。</p><div class="rows">${groups.map(chapterRow).join('')}</div>`
   return
  }
- el.innerHTML=`<div class="line"><h2>${field==='c'?'全部章节':'选择题型'} <small>${groups.length}</small></h2>${random}</div>${field==='c'?'<p>点每章右侧的「随机」，刷完一轮会重新洗牌。各章进度独立保存。</p>':''}<div class="rows">${groups.map(field==='t'?typeRow:chapterRow).join('')}</div>`
+ el.innerHTML=`<div class="line"><h2>${field==='c'?'全部章节':'选择题型'} <small>${groups.length}</small></h2>${random}</div><p>${field==='c'?'各章独立保存进度，返回后可以随时续做。':'点对应题型旁的「随机」，每轮不重复，刷完可接着刷下一轮。'}</p><div class="rows">${groups.map(field==='t'?typeRow:chapterRow).join('')}</div>`
 }
 // runs/<subject> holds the active session; runs/<1000+subject> keeps its exam preferences after submission.
 const examKey=()=>1000+s
@@ -287,13 +283,13 @@ function sequence(){
 function resumeRun(key){r=p.runs[key];quiz()}
 function openChapter(a){const key=chapterRunKey(a[0]);p.runs[key]?resumeRun(key):start(a,false,chapterName(a[0]),a.length,key)}
 function openType(a){const key=typeRunKey(a[0]);p.runs[key]?resumeRun(key):start(a,true,practiceLabel(a[0])+'专项',a.length,key)}
-function openRandom(chapter){
- const key=chapter?randomChapterKey(chapter[0]):randomSubjectKey()
- const ids=(chapter||standardQuestions().filter(q=>!ungraded(q))).map(q=>q.id)
+function openRandom(group){
+ const key=group?randomTypeKey(group[0]):randomSubjectKey()
+ const ids=(group||standardQuestions().filter(q=>!ungraded(q))).map(q=>q.id)
  if(!ids.length)return
  const saved=p.runs[key]
  if(saved?.randomRound&&saved.ids.every(id=>index[id])&&saved.ids[saved.i])return resumeRun(key)
- const title=chapter?`${chapterName(chapter[0])} · 随机刷题`:'全科随机刷题'
+ const title=group?`${practiceLabel(group[0])} · 随机刷题`:'全科随机刷题'
  p.runs[key]=r={ids:shuffle(ids),i:0,title,randomRound:1,answers:{},scores:{},show:{}}
  quiz()
 }

@@ -159,7 +159,7 @@ export default {
     try { rows = await parseBody(request); } catch { return respond({error: 'invalid JSON'}, 400); }
     if (!Array.isArray(rows) || !rows.length || rows.length > maxBatch || rows.some(row =>
       !Array.isArray(row) || row.length !== 3 || typeof row[0] !== 'string' || !recordName.test(row[0]) ||
-      (limited && /^(?:ai\/|runs\/(?!4$|1004$|24\d{10}$|340[12358]$|4004$|54\d{10}$)|seq\/(?!4$)|study\/(?!4$|140[12358]$))/.test(row[0])) ||
+      (limited && /^(?:ai\/|runs\/(?!4$|1004$|24\d{10}$|340[12358]$|4004$|54\d{10}$|640[12358]$)|seq\/(?!4$)|study\/(?!4$|140[12358]$))/.test(row[0])) ||
       typeof row[1] !== 'string' || row[1].length < 38 || row[1].length > 350_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(row[1]) ||
       !Number.isSafeInteger(row[2]) || row[2] < 0
     ) || new Set(rows.map(row => row[0])).size !== rows.length) return respond({error: 'invalid records'}, 400);
