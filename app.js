@@ -103,6 +103,8 @@ function chapterRunKey(q){
  for(const ch of chapterName(q))hash=Math.imul(hash^ch.codePointAt(0),16777619)
  return `2${q.s}${String(hash>>>0).padStart(10,'0')}`
 }
+const randomSubjectKey=()=>4000+s
+const randomChapterKey=q=>'5'+chapterRunKey(q).slice(1)
 function chapterGroups(items){
  return s===1?pharmChapters(items):unique(items.map(chapterName)).map(name=>items.filter(q=>chapterName(q)===name))
 }
@@ -178,7 +180,7 @@ function textbookRow(g,i){
  const [n,title,paperPage]=g[0].book
  const heading=!paperPage&&groups[i-1]?.[0].book[2]?'<p class="chapter-heading">补充专题</p>':''
  const detail=paperPage?`<small>教材第 ${paperPage} 页</small>`:''
- return heading+btn(`<i>${paperPage?String(n).padStart(2,'0'):'补'}</i><span>${esc(title)}${detail}</span>${chapterStatus(g)}${icon('right')}`,`openChapter(groups[${i}])`,'row')
+ return heading+chapterActions(g,i,title,`<i>${paperPage?String(n).padStart(2,'0'):'补'}</i><span>${esc(title)}${detail}</span>`)
 }
 function chapterRow(g,i){
  if(s===1)return textbookRow(g,i)
@@ -187,7 +189,13 @@ function chapterRow(g,i){
  let title=g[0].c
  if(s===2)title=title.split('章')[0]+'章'
  if(s===4)title=title.replace(/^第[一二三四五六七八九十]+章\s*/,'')
- return btn(`<i>${badge}</i><span>${esc(title)}</span>${chapterStatus(g)}${icon('right')}`,`openChapter(groups[${i}])`,'row')
+ return chapterActions(g,i,title,`<i>${badge}</i><span>${esc(title)}</span>`)
+}
+function chapterActions(g,i,title,label){
+ const random=p.runs[randomChapterKey(g[0])]
+ const action=random?'继续随机':'随机刷题'
+ return `<div class="chapter-row">${btn(label+chapterStatus(g)+icon('right'),`openChapter(groups[${i}])`,'row')}
+ ${btn(icon('shuffle')+(random?'续刷':'随机'),`openRandom(groups[${i}])`,'chapter-random',`aria-label="${action}：${esc(title).replaceAll('"','&quot;')}"`)}</div>`
 }
 function typeRow(g,i){
  const type=esc(practiceLabel(g[0])), bookmark=p.study?.[typeKey(g[0])], run=p.runs[typeRunKey(g[0])]
@@ -212,12 +220,13 @@ function home(next='home',sub=s){if(!subjects.includes(sub))return;hideReminder(
  const el=document.querySelector('#options'),field=mode===modes[0]?'c':'t',items=mode===modes[1]?a:standard
  groups=field==='c'?chapterGroups(items):unique(items.map(practiceType)).map(type=>items.filter(q=>practiceType(q)===type))
  if(mode===modes[2])return examConfig(el)
+ const random=btn(icon('shuffle')+(p.runs[randomSubjectKey()]?'继续全科随机':'全科随机刷题'),'openRandom()','link')
  if(s===1&&field==='c'){
-  el.innerHTML=`<div class="line"><h2>教材章节 <small>${groups.filter(g=>g[0].book[2]).length}</small></h2>${btn(icon('shuffle')+'随机练习',"start(standardQuestions().filter(q=>!ungraded(q)),true,'随机练习',10)",'link')}</div>
-  <p>按人卫版《药理学》第 10 版排列。各章独立保存进度。</p><div class="rows">${groups.map(chapterRow).join('')}</div>`
+  el.innerHTML=`<div class="line"><h2>教材章节 <small>${groups.filter(g=>g[0].book[2]).length}</small></h2>${random}</div>
+  <p>按人卫版《药理学》第 10 版排列。点每章右侧的「随机」，刷完一轮会重新洗牌。</p><div class="rows">${groups.map(chapterRow).join('')}</div>`
   return
  }
- el.innerHTML=`<div class="line"><h2>${field==='c'?'全部章节':'选择题型'} <small>${groups.length}</small></h2>${btn(icon('shuffle')+'随机练习',"start(standardQuestions().filter(q=>!ungraded(q)),true,'随机练习',10)",'link')}</div>${field==='c'?'<p>各章独立保存进度，返回后可以随时续做。</p>':''}<div class="rows">${groups.map(field==='t'?typeRow:chapterRow).join('')}</div>`
+ el.innerHTML=`<div class="line"><h2>${field==='c'?'全部章节':'选择题型'} <small>${groups.length}</small></h2>${random}</div>${field==='c'?'<p>点每章右侧的「随机」，刷完一轮会重新洗牌。各章进度独立保存。</p>':''}<div class="rows">${groups.map(field==='t'?typeRow:chapterRow).join('')}</div>`
 }
 // runs/<subject> holds the active session; runs/<1000+subject> keeps its exam preferences after submission.
 const examKey=()=>1000+s
@@ -264,6 +273,26 @@ function sequence(){
 function resumeRun(key){r=p.runs[key];quiz()}
 function openChapter(a){const key=chapterRunKey(a[0]);p.runs[key]?resumeRun(key):start(a,false,chapterName(a[0]),a.length,key)}
 function openType(a){const key=typeRunKey(a[0]);p.runs[key]?resumeRun(key):start(a,true,practiceLabel(a[0])+'专项',a.length,key)}
+function openRandom(chapter){
+ const key=chapter?randomChapterKey(chapter[0]):randomSubjectKey()
+ const ids=(chapter||standardQuestions().filter(q=>!ungraded(q))).map(q=>q.id)
+ if(!ids.length)return
+ const saved=p.runs[key]
+ if(saved?.randomRound&&saved.ids.every(id=>index[id])&&saved.ids[saved.i])return resumeRun(key)
+ const title=chapter?`${chapterName(chapter[0])} · 随机刷题`:'全科随机刷题'
+ p.runs[key]=r={ids:shuffle(ids),i:0,title,randomRound:1,answers:{},scores:{},show:{}}
+ quiz()
+}
+function nextRandom(){
+ if(r.i+1<r.ids.length)return jump(r.i+1)
+ const previous=r.ids[r.i],ids=shuffle(r.ids)
+ if(ids.length>1&&ids[0]===previous){
+  const j=1+Math.floor(Math.random()*(ids.length-1))
+  ;[ids[0],ids[j]]=[ids[j],ids[0]]
+ }
+ Object.assign(r,{ids,i:0,randomRound:r.randomRound+1,answers:{},scores:{},show:{}})
+ quiz()
+}
 function start(a,mix,title,n=a.length,key){
  const exam=title===modes[2]
  if(!a.length)return
@@ -287,9 +316,10 @@ function questionLocation(q){
 }
 const resumablePractice=()=>r===p.seq?.[s]||Object.values(p.runs).includes(r)
 function quiz(top=true){save();const q=current(),id=q.id,ans=r.answers[id]||'',reveal=r.study||r.submitted||r.show[id],score=r.scores[id],last=r.i===r.ids.length-1,uncertain=ungraded(q)
-root.innerHTML=`<section class="quiz"><div class="line">${btn('‹ 返回','home()')}<b>${esc(r.title)}　${r.i+1} / ${r.ids.length}</b>${btn(icon('star'),`p.stars['${id}']=!p.stars['${id}'];quiz(false)`,p.stars[id]?'gold':'','aria-label="收藏题目"')}</div><progress value="${r.i+1}" max="${r.ids.length}"></progress><div class="sync-bar">${syncButton()}</div><article><small>${q.t}　·　${questionLocation(q)}${uncertain?' · 答案待核实，不计分':''}</small><div class="stem">${rich(q.b)}</div>${q.o.length?q.o.map((o,i)=>{let k=letters[i],selected=ans.includes(k);return btn(`<i>${q.labels?.[i]??k}</i><span>${rich(o)}</span>`, `pick('${k}')`,'option '+(reveal&&q.k.includes(k)?'yes':selected?reveal&&!uncertain?'no':'active':''),`aria-pressed="${selected}" ${reveal?'disabled':''}`)}).join(''):r.study?'':`<textarea placeholder="写下你的答案，也可以先口述" oninput="r.answers[current().id]=this.value;save()" ${reveal?'readonly':''}>${esc(ans)}</textarea>`}
+const next=r.randomRound?btn(last?'下一轮':'下一题','nextRandom()','primary'):last&&r.study?btn('完成背题','delete p.study[r.studyKey??s];home()','primary'):btn(last?(r.exam&&!r.submitted?'交卷':'查看结果'):'下一题',last?'finish()':'jump(r.i+1)','primary')
+root.innerHTML=`<section class="quiz"><div class="line">${btn('‹ 返回','home()')}<b>${esc(r.title)}${r.randomRound?`<small class="random-round">第 ${r.randomRound} 轮 · ${r.i+1} / ${r.ids.length}</small>`:`　${r.i+1} / ${r.ids.length}`}</b>${btn(icon('star'),`p.stars['${id}']=!p.stars['${id}'];quiz(false)`,p.stars[id]?'gold':'','aria-label="收藏题目"')}</div><progress value="${r.i+1}" max="${r.ids.length}"></progress><div class="sync-bar">${syncButton()}</div><article><small>${q.t}　·　${questionLocation(q)}${uncertain?' · 答案待核实，不计分':''}</small><div class="stem">${rich(q.b)}</div>${q.o.length?q.o.map((o,i)=>{let k=letters[i],selected=ans.includes(k);return btn(`<i>${q.labels?.[i]??k}</i><span>${rich(o)}</span>`, `pick('${k}')`,'option '+(reveal&&q.k.includes(k)?'yes':selected?reveal&&!uncertain?'no':'active':''),`aria-pressed="${selected}" ${reveal?'disabled':''}`)}).join(''):r.study?'':`<textarea placeholder="写下你的答案，也可以先口述" oninput="r.answers[current().id]=this.value;save()" ${reveal?'readonly':''}>${esc(ans)}</textarea>`}
 ${reveal?`<aside><b>${score===undefined?'':score?'回答正确 · ':'回答错误 · '}${q.src}</b><div>${rich(q.a)}</div>${!r.study&&!q.k&&!uncertain&&score===undefined?btn('未掌握','grade(false)')+btn('答对了','grade(true)','primary'):''}</aside>`:!r.exam?btn(q.k?'确认答案':'查看参考答案',q.k?'grade()':`r.show[current().id]=true;quiz(false)`,'primary',q.k&&!ans?'disabled':''): ''}${q.s===4||r.exam&&!r.submitted?'':`${q.note?`<details class="builtin" ${reveal?'open':''}><summary>${reveal?'本题解析':'查看内置解析'}</summary><div>${esc(q.note).replace(/ ([②③④])/g,'<br>$1')}</div></details>`:''}<div id="ai"></div>`}</article>
-<details><summary>${r.study?'背题目录':'答题卡'}</summary>${r.ids.map((x,i)=>btn(i+1,`jump(${i})`,x in r.scores?r.scores[x]?'yes':'no':r.answers[x]?'active':'')).join('')}</details><footer>${btn('上一题','jump(r.i-1)','',r.i?'':'disabled')}${r.study?btn('回到首题','jump(0)'):r.exam?(last?'':btn(r.submitted?'查看结果':'交卷','finish()')):btn(resumablePractice()?'保存退出':'结束复习','home()')}${last&&r.study?btn('完成背题','delete p.study[r.studyKey??s];home()','primary'):btn(last?(r.exam&&!r.submitted?'交卷':'查看结果'):'下一题',last?'finish()':'jump(r.i+1)','primary')}</footer></section>`;aiPanel(q);if(top)scrollTo(0,0);checkReminders()}
+${r.randomRound?'':`<details><summary>${r.study?'背题目录':'答题卡'}</summary>${r.ids.map((x,i)=>btn(i+1,`jump(${i})`,x in r.scores?r.scores[x]?'yes':'no':r.answers[x]?'active':'')).join('')}</details>`}<footer>${btn('上一题','jump(r.i-1)','',r.i?'':'disabled')}${r.study?btn('回到首题','jump(0)'):r.exam?(last?'':btn(r.submitted?'查看结果':'交卷','finish()')):btn(resumablePractice()?'保存退出':'结束复习','home()')}${next}</footer></section>`;aiPanel(q);if(top)scrollTo(0,0);checkReminders()}
 function jump(i){r.i=i;quiz()}
 function pick(k){const q=current(),a=r.answers[q.id]||'';r.answers[q.id]=q.t==='多选题'?(a.includes(k)?a.replace(k,''):[...a,k].sort().join('')):k;quiz(false)}
 function grade(ok){const q=current();if(ungraded(q))return;r.show[q.id]=true;p.marks[q.id]=r.scores[q.id]=ok??(r.answers[q.id]===q.k);quiz(false)}
