@@ -1,10 +1,10 @@
 const root=document.querySelector('#app'),store=localStorage, names=['病理生理学','药理学','医学统计学','局部解剖学','习思想'],letters='ABCDEFGH'
-let bank,pics,index,p,s,progressKey,subjects,limitedAccount,r,page='home',mode='章节练习',pool,groups
+let bank,pics,index,p,s,progressKey,subjects,limitedAccount,r,page='home',mode='章节练习',pool,groups,randomPool
 let account
 const banks=[
  {url:'limited.bin?v=11',key:'medLimitedKey',progress:'medLimitedProgress',suffix:'-limited',limited:true},
- {url:'bank.bin?v=25',key:'medKey',progress:'medProgress',suffix:''},
- {url:'full-extra.bin?v=25',key:'medExtraKey',progress:'medExtraProgress',suffix:'-extra'}
+ {url:'bank.bin?v=27',key:'medKey',progress:'medProgress',suffix:''},
+ {url:'full-extra.bin?v=27',key:'medExtraKey',progress:'medExtraProgress',suffix:'-extra'}
 ]
 const savedAccount=()=>banks.find(entry=>store[entry.key])
 const clearAccount=()=>{for(const entry of banks)delete store[entry.key]}
@@ -147,7 +147,27 @@ function reconcileA2Drafts(a2){
   drafts[key]={...run,ids,i:ids.indexOf(focus),answers:restrict(run.answers),scores:restrict(run.scores),show:restrict(run.show)}
  }
 }
+function reconcileHomeworkOptions(){
+ // Old drafts store letters, so translate the three corrected option sets once per draft.
+ for(const draft of [...Object.values(p.runs),...Object.values(p.seq||{}),...Object.values(p.study||{})]){
+  if(!draft.ids||draft.homeworkOptions)continue
+  const repaired=draft.ids.filter(id=>index[id]?.optionRemap)
+  if(!repaired.length)continue
+  for(const id of repaired){
+   const answer=draft.answers[id]
+   if(!answer)continue
+   const mapped=[...answer].map(letter=>index[id].optionRemap[letter]).sort().join('')
+   if(mapped.length===answer.length)draft.answers[id]=mapped
+   else{
+    delete draft.answers[id]
+    if(!draft.submitted){delete draft.show[id];delete draft.scores[id]}
+   }
+  }
+  draft.homeworkOptions=true
+ }
+}
 function refreshPharmProgress(items){
+ reconcileHomeworkOptions()
  reconcileA2Drafts(items.find(q=>q.special==='a2'))
  const sessions=[p.runs[1],p.seq?.[1],p.study?.[1],...unique(items.map(typeKey)).map(key=>p.study?.[key])].filter(Boolean)
  for(const q of items.filter(q=>q.alias)){
@@ -217,6 +237,9 @@ const nav=['练习','错题本','收藏','记录','排行榜'],modes=['章节练
 function home(next='home',sub=s){if(!subjects.includes(sub))return;hideReminder();page=next;applySyncProgress();s=p.s=sub
  const a=only(), standard=a.filter(q=>!q.special)
  if(s===1)refreshPharmProgress(a)
+ if(s===0){
+  for(const draft of [p.seq?.[0],p.study?.[0]])if(draft)appendRenal(draft,standard)
+ }
  migratePractice(standard)
  const resumable=p.runs[s]
  r=(mode===modes[2]&&resumable?.exam?undefined:resumable)||p.seq?.[s];save();const num=done(a),right=a.filter(q=>p.marks[q.id]).length
@@ -267,7 +290,8 @@ function study(group){
  p.study??={}
  const studyKey=group?typeKey(group[0]):s
  const items=group||sequenceItems()
- r=p.study[studyKey]??={study:true,studyKey,ids:items.map(q=>q.id),i:0,title:group?.[0].special?`${practiceLabel(group[0])}背题`:group?'专项背题':'顺序背题',answers:{},scores:{},show:{}}
+ r=p.study[studyKey]??={study:true,studyKey,ids:items.map(q=>q.id),i:0,title:group?.[0].special?`${practiceLabel(group[0])}背题`:group?'专项背题':'顺序背题',answers:{},scores:{},show:{},homeworkOptions:true}
+ if(group)appendRenal(r,items)
  quiz()
 }
 function sequenceItems(){
@@ -277,25 +301,37 @@ function sequenceItems(){
 }
 function sequence(){
  p.seq??={}
- r=p.seq[s]??={ids:sequenceItems().map(q=>q.id),i:0,title:'顺序练题',answers:{},scores:{},show:{}}
+ const items=sequenceItems()
+ r=p.seq[s]??={ids:items.map(q=>q.id),i:0,title:'顺序练题',answers:{},scores:{},show:{},homeworkOptions:true}
  quiz()
+}
+function appendRenal(draft,items){
+ if(s!==0)return
+ const saved=new Set(draft.ids)
+ for(const q of items)if(q.homework&&!saved.has(q.id))draft.ids.push(q.id)
 }
 function resumeRun(key){r=p.runs[key];quiz()}
 function openChapter(a){const key=chapterRunKey(a[0]);p.runs[key]?resumeRun(key):start(a,false,chapterName(a[0]),a.length,key)}
-function openType(a){const key=typeRunKey(a[0]);p.runs[key]?resumeRun(key):start(a,true,practiceLabel(a[0])+'专项',a.length,key)}
+function openType(a){
+ const key=typeRunKey(a[0]),draft=p.runs[key]
+ if(!draft)return start(a,true,practiceLabel(a[0])+'专项',a.length,key)
+ appendRenal(draft,a)
+ resumeRun(key)
+}
 function openRandom(group){
  const key=group?randomTypeKey(group[0]):randomSubjectKey()
  const ids=(group||standardQuestions().filter(q=>!ungraded(q))).map(q=>q.id)
  if(!ids.length)return
+ randomPool=ids
  const saved=p.runs[key]
  if(saved?.randomRound&&saved.ids.every(id=>index[id])&&saved.ids[saved.i])return resumeRun(key)
  const title=group?`${practiceLabel(group[0])} · 随机刷题`:'全科随机刷题'
- p.runs[key]=r={ids:shuffle(ids),i:0,title,randomRound:1,answers:{},scores:{},show:{}}
+ p.runs[key]=r={ids:shuffle(ids),i:0,title,randomRound:1,answers:{},scores:{},show:{},homeworkOptions:true}
  quiz()
 }
 function nextRandom(){
  if(r.i+1<r.ids.length)return jump(r.i+1)
- const previous=r.ids[r.i],ids=shuffle(r.ids)
+ const previous=r.ids[r.i],ids=shuffle(randomPool)
  if(ids.length>1&&ids[0]===previous){
   const j=1+Math.floor(Math.random()*(ids.length-1))
   ;[ids[0],ids[j]]=[ids[j],ids[0]]
@@ -307,7 +343,7 @@ function start(a,mix,title,n=a.length,key){
  const exam=title===modes[2]
  if(!a.length)return
  if(exam&&p.runs[s]?.exam&&!confirm('另开模拟考试会替换当前试卷。继续吗？'))return
- r={ids:(mix?shuffle(a):a).slice(0,n).map(q=>q.id),i:0,title,exam,answers:{},scores:{},show:{}}
+ r={ids:(mix?shuffle(a):a).slice(0,n).map(q=>q.id),i:0,title,exam,answers:{},scores:{},show:{},homeworkOptions:true}
  if(exam)p.runs[s]=r
  else if(key!==undefined)p.runs[key]=r
  quiz()
@@ -327,7 +363,7 @@ function questionLocation(q){
 const resumablePractice=()=>r===p.seq?.[s]||Object.values(p.runs).includes(r)
 function quiz(top=true){save();const q=current(),id=q.id,ans=r.answers[id]||'',reveal=r.study||r.submitted||r.show[id],score=r.scores[id],last=r.i===r.ids.length-1,uncertain=ungraded(q)
 const next=r.randomRound?btn(last?'下一轮':'下一题','nextRandom()','primary'):last&&r.study?btn('完成背题','delete p.study[r.studyKey??s];home()','primary'):btn(last?(r.exam&&!r.submitted?'交卷':'查看结果'):'下一题',last?'finish()':'jump(r.i+1)','primary')
-root.innerHTML=`<section class="quiz"><div class="line">${btn('‹ 返回','home()')}<b>${esc(r.title)}${r.randomRound?`<small class="random-round">第 ${r.randomRound} 轮 · ${r.i+1} / ${r.ids.length}</small>`:`　${r.i+1} / ${r.ids.length}`}</b>${btn(icon('star'),`p.stars['${id}']=!p.stars['${id}'];quiz(false)`,p.stars[id]?'gold':'','aria-label="收藏题目"')}</div><progress value="${r.i+1}" max="${r.ids.length}"></progress><div class="sync-bar">${syncButton()}</div><article><small>${q.t}　·　${questionLocation(q)}${uncertain?' · 答案待核实，不计分':''}</small><div class="stem">${rich(q.b)}</div>${q.o.length?q.o.map((o,i)=>{let k=letters[i],selected=ans.includes(k);return btn(`<i>${q.labels?.[i]??k}</i><span>${rich(o)}</span>`, `pick('${k}')`,'option '+(reveal&&q.k.includes(k)?'yes':selected?reveal&&!uncertain?'no':'active':''),`aria-pressed="${selected}" ${reveal?'disabled':''}`)}).join(''):r.study?'':`<textarea placeholder="写下你的答案，也可以先口述" oninput="r.answers[current().id]=this.value;save()" ${reveal?'readonly':''}>${esc(ans)}</textarea>`}
+root.innerHTML=`<section class="quiz"><div class="line">${btn('‹ 返回','home()')}<b>${esc(r.title)}${r.randomRound?`<small class="random-round">第 ${r.randomRound} 轮 · ${r.i+1} / ${r.ids.length}</small>`:`　${r.i+1} / ${r.ids.length}`}</b>${btn(icon('star'),`p.stars['${id}']=!p.stars['${id}'];quiz(false)`,p.stars[id]?'gold':'','aria-label="收藏题目"')}</div><progress value="${r.i+1}" max="${r.ids.length}"></progress><div class="sync-bar">${syncButton()}</div><article><small>${q.t}　·　${questionLocation(q)}${uncertain?' · 答案待核实，不计分':''}${q.homework?`<br>超星 · ${esc(q.homework[0])} 第 ${esc(q.homework[1])} 题`:''}</small><div class="stem">${rich(q.b)}</div>${q.o.length?q.o.map((o,i)=>{let k=letters[i],selected=ans.includes(k);return btn(`<i>${q.labels?.[i]??k}</i><span>${rich(o)}</span>`, `pick('${k}')`,'option '+(reveal&&q.k.includes(k)?'yes':selected?reveal&&!uncertain?'no':'active':''),`aria-pressed="${selected}" ${reveal?'disabled':''}`)}).join(''):r.study?'':`<textarea placeholder="写下你的答案，也可以先口述" oninput="r.answers[current().id]=this.value;save()" ${reveal?'readonly':''}>${esc(ans)}</textarea>`}
 ${reveal?`<aside><b>${score===undefined?'':score?'回答正确 · ':'回答错误 · '}${q.src}</b><div>${rich(q.a)}</div>${!r.study&&!q.k&&!uncertain&&score===undefined?btn('未掌握','grade(false)')+btn('答对了','grade(true)','primary'):''}</aside>`:!r.exam?btn(q.k?'确认答案':'查看参考答案',q.k?'grade()':`r.show[current().id]=true;quiz(false)`,'primary',q.k&&!ans?'disabled':''): ''}${q.s===4||r.exam&&!r.submitted?'':`${q.note?`<details class="builtin" ${reveal?'open':''}><summary>${reveal?'本题解析':'查看内置解析'}</summary><div>${esc(q.note).replace(/ ([②③④])/g,'<br>$1')}</div></details>`:''}<div id="ai"></div>`}</article>
 ${r.randomRound?'':`<details><summary>${r.study?'背题目录':'答题卡'}</summary>${r.ids.map((x,i)=>btn(i+1,`jump(${i})`,x in r.scores?r.scores[x]?'yes':'no':r.answers[x]?'active':'')).join('')}</details>`}<footer>${btn('上一题','jump(r.i-1)','',r.i?'':'disabled')}${r.study?btn('回到首题','jump(0)'):r.exam?(last?'':btn(r.submitted?'查看结果':'交卷','finish()')):btn(resumablePractice()?'保存退出':'结束复习','home()')}${next}</footer></section>`;aiPanel(q);if(top)scrollTo(0,0);checkReminders()}
 function jump(i){r.i=i;quiz()}
