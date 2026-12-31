@@ -254,6 +254,7 @@ function home(next='home',sub=s){if(!subjects.includes(sub))return;hideReminder(
  groups=field==='c'?chapterGroups(items):unique(items.map(practiceType)).map(type=>items.filter(q=>practiceType(q)===type))
  if(mode===modes[2])return examConfig(el)
  const random=btn(icon('shuffle')+(p.runs[randomSubjectKey()]?'继续全科随机':'全科随机刷题'),'openRandom()','link')
+ if(s===4&&field==='c')return xiHome(el,random)
  if(s===1&&field==='c'){
   el.innerHTML=`<div class="line"><h2>教材章节 <small>${groups.filter(g=>g[0].book[2]).length}</small></h2>${random}</div>
   <p>按人卫版《药理学》第 10 版排列。各章独立保存进度。</p><div class="rows">${groups.map(chapterRow).join('')}</div>`
@@ -362,9 +363,9 @@ function questionLocation(q){
 }
 const resumablePractice=()=>r===p.seq?.[s]||Object.values(p.runs).includes(r)
 function quiz(top=true){save();const q=current(),id=q.id,ans=r.answers[id]||'',reveal=r.study||r.submitted||r.show[id],score=r.scores[id],last=r.i===r.ids.length-1,uncertain=ungraded(q)
-const next=r.randomRound?btn(last?'下一轮':'下一题','nextRandom()','primary'):last&&r.study?btn('完成背题','delete p.study[r.studyKey??s];home()','primary'):btn(last?(r.exam&&!r.submitted?'交卷':'查看结果'):'下一题',last?'finish()':'jump(r.i+1)','primary')
+const next=r.randomRound?btn(last?'下一轮':'下一题','nextRandom()','primary'):last&&r.study?btn('完成背题','r.xiKey?delete p.runs[r.xiKey]:delete p.study[r.studyKey??s];home()','primary'):btn(last?(r.exam&&!r.submitted?'交卷':'查看结果'):'下一题',last?'finish()':'jump(r.i+1)','primary')
 root.innerHTML=`<section class="quiz"><div class="line">${btn('‹ 返回','home()')}<b>${esc(r.title)}${r.randomRound?`<small class="random-round">第 ${r.randomRound} 轮 · ${r.i+1} / ${r.ids.length}</small>`:`　${r.i+1} / ${r.ids.length}`}</b>${btn(icon('star'),`p.stars['${id}']=!p.stars['${id}'];quiz(false)`,p.stars[id]?'gold':'','aria-label="收藏题目"')}</div><progress value="${r.i+1}" max="${r.ids.length}"></progress><div class="sync-bar">${syncButton()}</div><article><small>${q.t}　·　${questionLocation(q)}${uncertain?' · 答案待核实，不计分':''}${q.homework?`<br>超星 · ${esc(q.homework[0])} 第 ${esc(q.homework[1])} 题`:''}</small><div class="stem">${rich(q.b)}</div>${q.o.length?q.o.map((o,i)=>{let k=letters[i],selected=ans.includes(k);return btn(`<i>${q.labels?.[i]??k}</i><span>${rich(o)}</span>`, `pick('${k}')`,'option '+(reveal&&q.k.includes(k)?'yes':selected?reveal&&!uncertain?'no':'active':''),`aria-pressed="${selected}" ${reveal?'disabled':''}`)}).join(''):r.study?'':`<textarea placeholder="写下你的答案，也可以先口述" oninput="r.answers[current().id]=this.value;save()" ${reveal?'readonly':''}>${esc(ans)}</textarea>`}
-${reveal?`<aside><b>${score===undefined?'':score?'回答正确 · ':'回答错误 · '}${q.src}</b><div>${rich(q.a)}</div>${!r.study&&!q.k&&!uncertain&&score===undefined?btn('未掌握','grade(false)')+btn('答对了','grade(true)','primary'):''}</aside>`:!r.exam?btn(q.k?'确认答案':'查看参考答案',q.k?'grade()':`r.show[current().id]=true;quiz(false)`,'primary',q.k&&!ans?'disabled':''): ''}${q.s===4||r.exam&&!r.submitted?'':`${q.note?`<details class="builtin" ${reveal?'open':''}><summary>${reveal?'本题解析':'查看内置解析'}</summary><div>${esc(q.note).replace(/ ([②③④])/g,'<br>$1')}</div></details>`:''}<div id="ai"></div>`}</article>
+${reveal?`<aside><b>${score===undefined?'':score?'回答正确 · ':'回答错误 · '}${q.src}</b><div>${rich(q.a)}</div>${q.s===4?xiTip(q):''}${!r.study&&!q.k&&!uncertain&&score===undefined?btn('未掌握','grade(false)')+btn('答对了','grade(true)','primary'):''}</aside>`:!r.exam?btn(q.k?'确认答案':'查看参考答案',q.k?'grade()':`r.show[current().id]=true;quiz(false)`,'primary',q.k&&!ans?'disabled':''): ''}${q.s===4||r.exam&&!r.submitted?'':`${q.note?`<details class="builtin" ${reveal?'open':''}><summary>${reveal?'本题解析':'查看内置解析'}</summary><div>${esc(q.note).replace(/ ([②③④])/g,'<br>$1')}</div></details>`:''}<div id="ai"></div>`}</article>
 ${r.randomRound?'':`<details><summary>${r.study?'背题目录':'答题卡'}</summary>${r.ids.map((x,i)=>btn(i+1,`jump(${i})`,x in r.scores?r.scores[x]?'yes':'no':r.answers[x]?'active':'')).join('')}</details>`}<footer>${btn('上一题','jump(r.i-1)','',r.i?'':'disabled')}${r.study?btn('回到首题','jump(0)'):r.exam?(last?'':btn(r.submitted?'查看结果':'交卷','finish()')):btn(resumablePractice()?'保存退出':'结束复习','home()')}${next}</footer></section>`;aiPanel(q);if(top)scrollTo(0,0);checkReminders()}
 function jump(i){r.i=i;quiz()}
 function pick(k){const q=current(),a=r.answers[q.id]||'';r.answers[q.id]=q.t==='多选题'?(a.includes(k)?a.replace(k,''):[...a,k].sort().join('')):k;quiz(false)}
@@ -389,3 +390,155 @@ function complete(){
  home()
 }
 
+// Classroom review for subject 4
+const xiOrder=[
+ 6,
+ 10,
+ 16,
+ 17,
+ 2,
+ 4,
+ 9,
+ 12,
+ 8,
+ 3,
+ 5,
+ 7,
+ 11,
+ 0,
+ 1,
+ 13,
+ 14,
+ 15
+], xiGuide=[
+ "不熟的选择和错判即可，大题读懂。",
+ "总论，主要看错判。",
+ "02:14　全做。简答2背五个中国特色，简答1与论述分别回答为什么、怎样做。",
+ "多选、判断优先，论述可略。",
+ "05:50　全做。两道简答合看，第2题写清正确政绩观。",
+ "08:11　单选2和多选8对照，总目标两部分都要有。",
+ "10:42　全做。四个概念分清，判断4看主体，论述写理念怎样引领发展。",
+ "14:10　科技是第一生产力、人才是第一资源、创新是第一动力。看判断。",
+ "14:10　多选7、8、9、10、12优先。把选举、协商、决策、管理、监督串起来。",
+ "15:53　全做。论述四点按法律体系、行政、司法、社会展开。",
+ "17:03　全做。单选2辨根本制度；简答2、3与第五部分论述合背。",
+ "20:24　多选和判断，尤其判断2。",
+ "21:50　全做。两山理念串联生态文明思想、绿色转型和高质量发展。",
+ "23:51　时间紧可略，有余力看客观题。",
+ "23:51　时间紧可略。",
+ "23:51　时间紧可略。",
+ "24:25　全做。单选辨对应，多选2、4、7至10；论述背五个世界，简答会写一带一路。",
+ "27:43　全做。单选1，多选2、3、7、9至11，判断3。简答1背三个首句。"
+], xiSelected={
+ "4c0e7e1c6055": "主体是国内大循环，国内国际双循环相互促进。",
+ "2d77e8c67066": "",
+ "308ad8e32c1a": "",
+ "aa7765407f62": "",
+ "786594700ccf": "",
+ "13dad49eee3f": "",
+ "ae4466215536": "",
+ "3217daada41f": "思想演化是长期过程，不能把政治动荡的速度套给思想演化。",
+ "87ade1b69099": "",
+ "2bdb81172e74": "",
+ "d750045217bb": "",
+ "782c0c673680": "",
+ "bca1ff527999": "",
+ "8dbfbb401ceb": "",
+ "a3fc017871a0": "",
+ "00eed5e8f3eb": "",
+ "b2f6ba8bde31": "",
+ "56d8c07b74a7": "",
+ "715ef085d03d": "课堂补充：在发展、安全、文明之外记全球治理倡议。原题问的是时代课题。",
+ "bacab44c4a72": "",
+ "327506c143b3": "",
+ "a17491bc324e": "",
+ "3a0edf19d131": "",
+ "727b1e2848bd": "",
+ "9c0e154c903b": "",
+ "d9d35b0c03f7": "",
+ "06919f9c528e": "",
+ "03dd33e1b5b5": "周边国家对应亲诚惠容；真实亲诚和正确义利观对应发展中国家。课堂先说全对，随后专讲此题，按卷面判错。",
+ "3f2f451df116": "",
+ "1cf26da05759": "",
+ "52db1de68a23": "",
+ "dcff7cc0b7f1": "",
+ "a3f4d5e554f7": "",
+ "53cead21db17": "",
+ "fa34df94b124": "",
+ "cb9e7a3610a9": "",
+ "e5963f69e426": "",
+ "b49bdca7052a": "自我革命引领社会革命，社会革命促进自我革命。引领方向写反了。",
+ "349c3aec803e": "题干描述的是自我提高；自我革新强调革故鼎新、推进创新。",
+ "48d46dfffeeb": "",
+ "c7897830a42c": "",
+ "10183d4b7796": "共同富裕需要长期奋斗，错在“很快”。",
+ "c889face0397": "",
+ "b9aec7197e43": "",
+ "4f878363ba0e": "",
+ "154a0cb2c111": "党的生命线和根本工作路线是群众路线。",
+ "f03db7c66c38": "",
+ "e43d2a39bffe": "",
+ "9e1f6436461b": "",
+ "914a3eaae055": "",
+ "54cf5e681458": "绿水青山可以带来金山银山，逆向不能等同。",
+ "33b05228459a": "自然保护地应加强保护，不能把开发房地产列为保护举措。",
+ "96b091079cff": "应节约资源、发展清洁低碳能源，不能把着力开发传统能源作为方向。",
+ "27cb3164670d": "",
+ "15e7b9e6243e": "",
+ "623c31a32b91": "",
+ "49982f1a3e76": "",
+ "fea2e745ea19": "",
+ "e31aaef3b753": "",
+ "b43abf4f77b6": "",
+ "e2353890b0be": "",
+ "f35b5995516f": "",
+ "c95e5caa9072": "",
+ "0aea88fb8f53": "",
+ "a6087d8248f8": "选举只是一个环节，还要看协商、决策、管理、监督。",
+ "2afe7f92808b": "不能简单以国内生产总值增长率论英雄，要看民生、生态等实际成效。",
+ "ac124f737b37": "原卷标错，未附解析。复习时注意党的行动指南不能只列马克思列宁主义一项。",
+ "198a327e80c6": "党的领导是全面的、系统的、整体的，删去“多元的”。",
+ "61d5decb7b58": "",
+ "00d76eabf1ae": "",
+ "cf472452c6a4": "重大改革要于法有据，需要修改法律的应先修法，先立后破。",
+ "4c0192c3af78": "应为教育、科技、人才，第三项不是文化。",
+ "d6d4ee7e7abd": "税收、社保、转移支付属于再分配，第三次分配可联想公益慈善。",
+ "9d9cb2f90b28": "新征程指向第二个百年奋斗目标。",
+ "5c6eb3b8ce90": "机遇与挑战并存，原卷将只谈机遇的表述判错。",
+ "90ccedad0e17": "决定性意义对应“两个确立”，区分“两个结合”。",
+ "80ffcfbc6401": "更基础、更广泛、更深厚的是文化自信。",
+ "0bd3b99825c6": "与群众切身利益关系最密切的是社会安全。",
+ "960df3d932e6": "党的绝对领导是建军之本、强军之魂；军事战略指导要联系积极防御。"
+}
+
+let xiSets=[]
+function xiTip(q){
+ const advice=xiSelected[q.id]||({'简答题':'先口述关键词，再对照原答案补充。','论述题':'先列分点，再用材料逐点展开。'}[q.t])
+ if(!(q.id in xiSelected))return ''
+ const guide=xiGuide[unique(only().map(x=>x.c)).indexOf(q.c)]
+ return `<div class="xi-tip"><strong>课堂重点</strong>　${esc(advice||'')}<br>${esc(guide)}</div>`
+}
+// Use stable virtual chapter keys so restricted accounts can sync each independent session.
+function xiKey(i,read){return chapterRunKey({s:4,c:`xi-review-v1:${i}:${read}`})}
+function xiStart(i,read){
+ const key=xiKey(i,read),[title,items]=xiSets[i]
+ if(p.runs[key])return resumeRun(key)
+ if(!read)return start(items,false,title,items.length,key)
+ r=p.runs[key]={study:true,xiKey:key,title,ids:items.map(q=>q.id),i:0,answers:{},scores:{},show:{}}
+ quiz()
+}
+function xiHome(el,random){
+ const all=xiOrder.flatMap(i=>groups[i]),selected=all.filter(q=>q.id in xiSelected)
+ xiSets=[['课堂精选',selected],['重点大题',selected.filter(q=>['简答题','论述题'].includes(q.t))],['错判辨析',selected.filter(q=>q.t==='判断题')],['重点多选',xiOrder.slice(0,8).flatMap(i=>groups[i]).filter(q=>q.t==='多选题')]]
+ const cards=xiSets.map(([title,items],i)=>{
+  const action=(read,label)=>{const draft=p.runs[xiKey(i,read)];return btn(draft?`续${label} ${draft.i+1}`:label+ '题',`xiStart(${i},${read})`,read?'':'active',`aria-label="${title}${label}题"`)}
+  return `<div class="xi-set"><span><b>${title}</b><small>已练 ${done(items)} / ${items.length} 题</small></span>${action(false,'练')}${action(true,'背')}</div>`
+ }).join('')
+ let html=`<div class="line"><h2>课堂重点</h2>${random}</div><div class="xi-grid">${cards}</div><p>先练多选，错判题找出错词再看解析。各专项独立续练，已练题数按全科记录统计。</p>`
+ const tiers={0:'重中之重',4:'整章复习',8:'客观题优先',13:'基础回顾',15:'有余力再看'}
+ xiOrder.forEach((i,pos)=>{
+  if(tiers[pos])html+=`<h2>${tiers[pos]}</h2>`
+  html+=`<div class="rows xi-chapter">${chapterRow(groups[i],i)}<p>${esc(xiGuide[i])}</p></div>`
+ })
+ el.innerHTML=html
+}

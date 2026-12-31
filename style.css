@@ -81,3 +81,9 @@ input, select, textarea {
  header nav { gap:3px }
  header nav button { padding-inline:7px; white-space:nowrap }
 }
+
+/* Xi review */
+.xi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px}
+.xi-set{display:flex;align-items:center;gap:6px;padding:13px;border:1px solid #849dba42;border-radius:16px;background:#ffffff88}
+.xi-set span{flex:1}.xi-set small{display:block;margin-top:4px}.xi-set button{padding:9px 11px;white-space:nowrap}
+.xi-chapter p{margin:0;padding:0 16px 14px;font-size:14px;line-height:1.6}.xi-chapter{margin-bottom:8px}.xi-tip{border-top:1px solid #8597aa45;margin-top:14px;padding-top:10px;line-height:1.7}
